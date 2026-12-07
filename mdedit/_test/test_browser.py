@@ -117,3 +117,32 @@ def test_insert_and_edit_equations(editor, browser, tmp_path):
     page.keyboard.press("Escape")
     assert not page.is_visible(".eq-window")
     assert not errors
+
+
+def test_selection_highlights_equations(editor, browser, tmp_path):
+    """Equations inside a text selection are marked (browsers do not paint the selection on them)"""
+    doc = tmp_path / "sel.md"
+    doc.write_text("Before $e^{i\\pi}$ and $x^2$ after.\n\n$$\n\\int_0^1 f\n$$\n\nLast $\\alpha$ line.\n", encoding="utf-8")
+    c = editor(path=doc)
+    page = browser.new_page(viewport={"width": 1000, "height": 600})
+    page.goto(c.url)
+    page.wait_for_selector("#editor .math-display[data-rendered] svg")
+    marked = "[...document.querySelectorAll('#editor [data-tex]')].map(m => m.classList.contains('in-selection'))"
+    assert page.evaluate(marked) == [False, False, False, False]
+    first = page.locator("#editor p").first.bounding_box()
+    last = page.locator("#editor p").last.bounding_box()
+    page.mouse.move(first["x"] + 2, first["y"] + first["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(last["x"] + 4, last["y"] + last["height"] / 2, steps=8)
+    page.mouse.up()
+    page.wait_for_timeout(100)
+    assert page.evaluate(marked) == [True, True, True, False]  # the last equation is outside the selection
+    color = page.evaluate("getComputedStyle(document.querySelector('#editor .math-display')).backgroundColor")
+    assert color not in ("rgba(0, 0, 0, 0)", "transparent")
+    # selecting is not an edit: nothing to undo, and the marks never reach the saved file
+    page.click('.menu-title:has-text("Edit")')
+    assert "disabled" in page.get_attribute('.menu-item:has-text("Undo")', "class")
+    page.keyboard.press("Escape")
+    page.mouse.click(last["x"] + last["width"] - 2, last["y"] + last["height"] / 2)
+    page.wait_for_timeout(100)
+    assert page.evaluate(marked) == [False, False, False, False]

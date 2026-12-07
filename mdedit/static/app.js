@@ -365,12 +365,20 @@
     const s = getSelection(); s.removeAllRanges(); s.addRange(r);
   }
 
+  // editor HTML for undo, without the classes that only show the selection
+  function snapshotHtml() {
+    return editor.innerHTML.replace(/ class="([^"]*)"/g, (all, cls) => {
+      const kept = cls.split(/\s+/).filter((c) => c && c !== "in-selection" && c !== "selected").join(" ");
+      return kept ? ' class="' + kept + '"' : "";
+    });
+  }
+
   const history = {
     stack: [], index: -1, timer: null,
-    reset() { this.stack = [{ html: editor.innerHTML, sel: null }]; this.index = 0; clearTimeout(this.timer); this.timer = null; },
+    reset() { this.stack = [{ html: snapshotHtml(), sel: null }]; this.index = 0; clearTimeout(this.timer); this.timer = null; },
     record() {
       clearTimeout(this.timer); this.timer = null;
-      const html = editor.innerHTML, sel = saveSel();
+      const html = snapshotHtml(), sel = saveSel();
       const cur = this.stack[this.index];
       if (cur && cur.html === html) { cur.sel = sel || cur.sel; return; }
       this.stack.splice(this.index + 1);
@@ -2563,11 +2571,25 @@ ${rendered.css}`;
     }
     return null;
   }
-  document.addEventListener("selectionchange", () => {
-    if (!selectedMathEl) return;
+  // Browsers do not paint the text selection on equations (SVG in non-editable elements), so
+  // equations inside the selection get the "in-selection" class, styled with the selection colours.
+  function markSelectedMath() {
     const r = selRange();
-    if (!r || !r.intersectsNode(selectedMathEl)) { selectedMathEl.classList.remove("selected"); selectedMathEl = null; }
+    const active = r && !r.collapsed;
+    $$("[data-tex]", editor).forEach((m) => {
+      const on = !!active && m !== selectedMathEl && r.intersectsNode(m);
+      if (m.classList.contains("in-selection") !== on) m.classList.toggle("in-selection", on);
+    });
+  }
+  document.addEventListener("selectionchange", () => {
+    if (selectedMathEl) {
+      const r = selRange();
+      if (!r || !r.intersectsNode(selectedMathEl)) { selectedMathEl.classList.remove("selected"); selectedMathEl = null; }
+    }
+    markSelectedMath();
   });
+  editor.addEventListener("blur", () => editor.classList.add("unfocused"));
+  editor.addEventListener("focus", () => editor.classList.remove("unfocused"));
 
   function makeMath(tex, display, block) {
     const m = document.createElement(block ? "div" : "span");

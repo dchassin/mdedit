@@ -306,6 +306,11 @@ body.mode-source #source { padding: 40px max(40px, calc((100% - 860px) / 2)); }
 }
 .md-body .math:hover, .md-body .math-display:hover { background: var(--hover); }
 .md-body .math.selected, .md-body .math-display.selected { outline: 2px solid var(--accent); background: var(--accent-soft); }
+/* equations inside a text selection (browsers do not paint the selection on SVG) */
+.md-body .math.in-selection, .md-body .math-display.in-selection { background: Highlight; color: HighlightText; }
+.md-body.unfocused .math.in-selection, .md-body.unfocused .math-display.in-selection {
+  background: rgba(127, 127, 127, .3); color: inherit;
+}
 .md-body .math-error {
   outline: 1px dashed #d92d20; color: #d92d20; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .85em;
 }
@@ -379,7 +384,8 @@ body.mode-source #source { padding: 40px max(40px, calc((100% - 860px) / 2)); }
 @media print {
   body { display: block; overflow: visible; background: #fff; height: auto; }
   #chrome, #findbar, #statusbar, #outline, #source-pane, #toast, #modal-root, .eq-backdrop { display: none !important; }
-  .md-body .math:hover, .md-body .math-display:hover, .md-body .math.selected, .md-body .math-display.selected { background: none; outline: none; }
+  .md-body .math:hover, .md-body .math-display:hover, .md-body .math.selected, .md-body .math-display.selected,
+  .md-body .math.in-selection, .md-body .math-display.in-selection { background: none; outline: none; color: inherit; }
   #workspace, #rich-pane { display: block; overflow: visible; }
   #rich-pane[hidden] { display: block !important; }
   #page { box-shadow: none; margin: 0; padding: 0; max-width: none; }

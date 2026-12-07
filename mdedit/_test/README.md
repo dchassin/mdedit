@@ -90,8 +90,9 @@ test_browser.py
 Marked `browser`. Opens the editor in headless Chromium: types with Markdown
 shortcuts, saves with Ctrl+S, checks the saved file and that a menu opens;
 inserts an equation from the menu and the palette and by typing `$...$`,
-edits one by double-click and turns it into a display equation, and checks
-that TeX errors appear in the popup. Skipped without playwright or a browser.
+edits one by double-click and turns it into a display equation, checks
+that TeX errors appear in the popup, and that equations inside a text
+selection are highlighted without creating an undo step. Skipped without playwright or a browser.
 
 	pip install playwright && playwright install chromium
 	pytest -m browser
