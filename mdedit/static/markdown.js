@@ -8,8 +8,15 @@
  * ATX/setext headings, paragraphs, emphasis, strong, strikethrough, inline
  * code, links (inline, reference, autolink), images, block quotes, ordered,
  * unordered and task lists (nested), fenced and indented code blocks,
- * horizontal rules, tables with alignment, hard line breaks and a small
- * whitelist of inline HTML tags (u, sub, sup, mark, kbd, br).
+ * horizontal rules, tables with alignment, hard line breaks, a small
+ * whitelist of inline HTML tags (u, sub, sup, mark, kbd, br), and TeX math:
+ * $inline$, $$display$$ (inline or as a block) and ```math fenced blocks.
+ *
+ * Math is parsed into placeholder elements that carry the TeX source:
+ *   <span class="math" data-tex="...">...</span>        inline ($...$)
+ *   <span class="math" data-display="true" ...>         $$...$$ inside a paragraph
+ *   <div class="math-display" data-tex="...">...</div>  block ($$ ... $$ or ```math)
+ * The editor renders them with MathJax; the serializer reads data-tex only.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -64,6 +71,42 @@
   /* ------------------------------------------------------------------ */
   /* Inline parsing                                                     */
   /* ------------------------------------------------------------------ */
+
+  /*
+   * Math span starting at s[i] === "$" (pandoc rules): the opening "$" is not
+   * followed by a space, the closing "$" is not preceded by a space nor followed
+   * by a digit; "$$...$$" is display math. Backslash escapes are skipped.
+   * Returns {tex, display, end} or null.
+   */
+  function mathAt(s, i) {
+    if (s[i] !== "$") return null;
+    var j;
+    if (s[i + 1] === "$") {
+      for (j = i + 2; j < s.length; j++) {
+        if (s[j] === "\\") { j++; continue; }
+        if (s[j] === "$" && s[j + 1] === "$") {
+          var dtex = s.slice(i + 2, j);
+          return dtex.trim() ? { tex: dtex.trim(), display: true, end: j + 2 } : null;
+        }
+      }
+      return null;
+    }
+    var next = s[i + 1];
+    if (next === undefined || /\s/.test(next)) return null;
+    for (j = i + 1; j < s.length; j++) {
+      if (s[j] === "\\") { j++; continue; }
+      if (s[j] === "\n" && s[j + 1] === "\n") return null;
+      if (s[j] === "$") {
+        if (s[j + 1] === "$") return null;
+        if (!/\s/.test(s[j - 1]) && !/[0-9]/.test(s[j + 1] || "")) return { tex: s.slice(i + 1, j), display: false, end: j + 1 };
+      }
+    }
+    return null;
+  }
+
+  function mathSpan(tex, display) {
+    return '<span class="math"' + (display ? ' data-display="true"' : "") + ' data-tex="' + esc(tex) + '">' + esc(tex) + "</span>";
+  }
 
   function Inline(refs, opts) { this.refs = refs || {}; this.opts = opts || {}; }
 
@@ -157,6 +200,10 @@
           var tail = parseLinkTail(s, b + 1);
           if (tail) { i = tail.end; continue; }
         }
+      }
+      if (c === "$") {
+        var mspan = mathAt(s, i);
+        if (mspan) { i = mspan.end; continue; }
       }
       if (c === ch) {
         var j = i; while (j < s.length && s[j] === ch) j++;
@@ -256,6 +303,13 @@
         out += "&lt;"; i++; continue;
       }
 
+      // TeX math
+      if (c === "$") {
+        var mt = mathAt(s, i);
+        if (mt) { out += mathSpan(mt.tex.replace(/\s*\n\s*/g, " "), mt.display); i = mt.end; continue; }
+        out += "$"; i++; continue;
+      }
+
       // Emphasis, strong, strikethrough
       if (c === "*" || c === "_" || c === "~") {
         var k = i; while (k < n && s[k] === c) k++;
@@ -318,6 +372,7 @@
     atx: /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/,
     hr: /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/,
     fence: /^( {0,3})(`{3,}|~{3,})\s*([^`\s]*)[^`]*$/,
+    mathBlock: /^ {0,3}\$\$/,
     quote: /^ {0,3}> ?/,
     bullet: /^( {0,3})([-*+])( +|$)(.*)$/,
     ordered: /^( {0,3})(\d{1,9})([.)])( +|$)(.*)$/,
@@ -343,7 +398,7 @@
   }
 
   function startsBlock(line) {
-    return RE.atx.test(line) || RE.hr.test(line) || RE.fence.test(line) ||
+    return RE.atx.test(line) || RE.hr.test(line) || RE.fence.test(line) || RE.mathBlock.test(line) ||
       RE.quote.test(line) || /^ {0,3}([-*+]|\d{1,9}[.)]) +\S/.test(line);
   }
 
@@ -385,9 +440,36 @@
           if (fm && fm[1][0] === fence[0] && fm[1].length >= fence.length) { i++; break; }
           code.push(stripIndent(lines[i], ind)); i++;
         }
+        if (lang.toLowerCase() === "math") {
+          out.push('<div class="math-display" data-fence="math" data-tex="' + esc(code.join("\n").trim()) + '">' +
+            esc(code.join("\n").trim()) + "</div>");
+          continue;
+        }
         out.push("<pre" + (lang ? ' data-lang="' + esc(lang) + '"' : "") + "><code" +
           (lang ? ' class="language-' + esc(lang) + '"' : "") + ">" + esc(code.join("\n")) + "</code></pre>");
         continue;
+      }
+
+      // Display math: $$ ... $$ on one line, or opening and closing $$ on their own lines
+      if (RE.mathBlock.test(line)) {
+        var mrest = line.replace(/^ {0,3}\$\$/, "");
+        var mlines = null, mend = i;
+        var one = /^(.*?)\$\$\s*$/.exec(mrest);
+        if (one && one[1].trim()) { mlines = [one[1]]; mend = i + 1; }
+        else if (!one) {
+          var acc = mrest.trim() ? [mrest] : [];
+          for (var k = i + 1; k < n; k++) {
+            var close = /^(.*?)\$\$\s*$/.exec(lines[k]);
+            if (close) { if (close[1].trim()) acc.push(close[1]); mlines = acc; mend = k + 1; break; }
+            if (RE.blank.test(lines[k]) && !acc.length) break;
+            acc.push(lines[k]);
+          }
+        }
+        if (mlines && mlines.join("").trim()) {
+          var mtex = mlines.join("\n").replace(/^\s+|\s+$/g, "");
+          out.push('<div class="math-display" data-tex="' + esc(mtex) + '">' + esc(mtex) + "</div>");
+          i = mend; continue;
+        }
       }
 
       // ATX heading
@@ -567,6 +649,45 @@
       .replace(/~~/g, "\\~\\~");
   }
 
+  /*
+   * Inline output marks math as \u0002tex\u0002 and code spans as \u0003code\u0003.
+   * For a whole line of inline output, escape each text "$" that would open math
+   * (a later "$" or equation could close it), then turn the marks into "$" and
+   * drop the code marks.
+   */
+  var MATH_MARK = "\u0002", CODE_MARK = "\u0003";
+  function protectDollars(str) {
+    if (str.indexOf("$") < 0 && str.indexOf(MATH_MARK) < 0 && str.indexOf(CODE_MARK) < 0) return str;
+    var out = "", i = 0, n = str.length;
+    function skip(j) { // index after the marked region that starts at j
+      var e = str.indexOf(str[j], j + 1);
+      return e < 0 ? n : e + 1;
+    }
+    function opens(q) { // would the text "$" at q start math?
+      if (str[q + 1] === "$" || str[q - 1] === "$") return true;
+      if (str[q + 1] === undefined || /\s/.test(str[q + 1])) return false;
+      for (var j = q + 1; j < n; j++) {
+        var c = str[j];
+        if (c === "\\") { j++; continue; }
+        if (c === CODE_MARK) { j = skip(j) - 1; continue; }
+        if (c === MATH_MARK || c === "$") {
+          if (!/\s/.test(str[j - 1] || " ") && !(c === "$" && /[0-9]/.test(str[j + 1] || ""))) return true;
+          if (c === MATH_MARK) j = skip(j) - 1;
+        }
+      }
+      return false;
+    }
+    while (i < n) {
+      var c = str[i];
+      if (c === MATH_MARK) { var e = skip(i); out += "$" + str.slice(i + 1, e - 1) + "$"; i = e; continue; }
+      if (c === CODE_MARK) { var e2 = skip(i); out += str.slice(i + 1, e2 - 1); i = e2; continue; }
+      if (c === "\\") { out += str.slice(i, i + 2); i += 2; continue; }
+      if (c === "$" && opens(i)) { out += "\\$"; i++; continue; }
+      out += c; i++;
+    }
+    return out;
+  }
+
   function escapeLineStart(s) {
     return s
       .replace(/^(\s*)(#{1,6})(\s|$)/, "$1\\$2$3")
@@ -583,7 +704,7 @@
     while ((m = re.exec(text))) longest = Math.max(longest, m[0].length);
     var fence = new Array(longest + 2).join("`");
     var pad = /^`|`$|^ .* $/.test(text) ? " " : "";
-    return fence + pad + text + pad + fence;
+    return CODE_MARK + fence + pad + text + pad + fence + CODE_MARK;
   }
 
   function styleOf(el) {
@@ -610,6 +731,17 @@
     return out;
   }
 
+  function mathTex(el) {
+    return (el.getAttribute("data-tex") || "").replace(/^\s+|\s+$/g, "");
+  }
+
+  function inlineMath(el) {
+    var tex = mathTex(el).replace(/\s*\n\s*/g, " ");
+    if (!tex) return "";
+    var display = el.getAttribute("data-display") === "true" || /\bmath-display\b/.test(el.className || "");
+    return display ? MATH_MARK + "$" + tex + "$" + MATH_MARK : MATH_MARK + tex + MATH_MARK;
+  }
+
   function inlineNode(n, ctx) {
     if (n.nodeType === 3) {
       var t = n.nodeValue.replace(/ /g, " ").replace(/​/g, "");
@@ -619,6 +751,7 @@
       return escapeText(t);
     }
     if (n.nodeType !== 1) return "";
+    if (n.hasAttribute && n.hasAttribute("data-tex")) return inlineMath(n);
     var tag = n.nodeName, inner, st;
     switch (tag) {
       case "BR": return ctx.table ? "<br>" : "\\\n";
@@ -680,7 +813,7 @@
     while (lines.length && lines[lines.length - 1] === "\\") lines.pop();
     while (lines.length && lines[0] === "\\") lines.shift();
     if (lines.length) lines[lines.length - 1] = lines[lines.length - 1].replace(/\\$/, "");
-    return lines.map(escapeLineStart).join("\n");
+    return protectDollars(lines.map(escapeLineStart).join("\n"));
   }
 
   function prefixLines(text, first, rest) {
@@ -731,6 +864,13 @@
 
   function blockNode(el, ctx) {
     var tag = el.nodeName, inner;
+    if (el.hasAttribute && el.hasAttribute("data-tex")) {
+      var tex = mathTex(el);
+      if (!tex) return "";
+      if (el.nodeName === "SPAN") return protectDollars(inlineMath(el));
+      if (el.getAttribute("data-fence") === "math") return "```math\n" + tex + "\n```";
+      return "$$\n" + tex + "\n$$";
+    }
     switch (tag) {
       case "H1": case "H2": case "H3": case "H4": case "H5": case "H6":
         inner = cleanInline(serializeInline(el, { heading: true })).replace(/\\?\n/g, " ");

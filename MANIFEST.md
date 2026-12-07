@@ -18,6 +18,8 @@ Update this file in the same PR that adds, moves, or deletes a file.
 - Add an API route: `Handler.do_GET`/`do_POST` in `mdedit/server.py`; test in `mdedit/_test/test_server.py`
 - Change GitHub behavior: `mdedit/github.py` (server) and the GitHub section of `mdedit/static/app.js`; stand-in in `mdedit/_test/mock_github.py`
 - Change what happens when tabs close: `mdedit/lifecycle.py`; `tabSignal` in `mdedit/static/app.js`
+- Change equations: Markdown syntax in `mdedit/static/markdown.js` (`mathAt`, `protectDollars`); popup and palettes in `mdedit/static/equation.js`; editor integration in the Equations section of `mdedit/static/app.js`; MathJax settings in `mdedit/static/mathjax-config.js`
+- Update MathJax: replace `mdedit/static/mathjax/tex-svg-full.js` and `LICENSE` from the `mathjax` npm package (version 3), and the version in `.github/workflows/validate.yaml` and `README.md`
 - Add a CLI option: `mdedit/cli.py`, `mdedit/__init__.py` Syntax section, `README.md` options table
 - Release: `pyproject.toml` version; see the eudoxys-package skill checklist
 
@@ -32,8 +34,12 @@ Update this file in the same PR that adds, moves, or deletes a file.
 | `mdedit/github.py` | GitHub REST API client (stdlib) | tested by `_test/test_github.py` |
 | `mdedit/lifecycle.py` | open-tab tracking, stop question | tested by `_test/test_lifecycle.py` |
 | `mdedit/static/index.html` | editor page shell | served at `/` |
-| `mdedit/static/app.js` | editor: menus, toolbar, dialogs, GitHub, find, undo | ~3000 lines; smoke-tested by `_test/test_browser.py` |
-| `mdedit/static/markdown.js` | Markdown parser and serializer | tested by `_test/test_markdown.py` |
+| `mdedit/static/app.js` | editor: menus, toolbar, dialogs, GitHub, equations, find, undo | ~3400 lines; tested by `_test/test_browser.py` |
+| `mdedit/static/markdown.js` | Markdown parser and serializer, including TeX math | tested by `_test/test_markdown.py` |
+| `mdedit/static/equation.js` | equation editor popup, palettes, MathJax rendering | tested by `_test/test_equation.py` and `_test/test_browser.py` |
+| `mdedit/static/mathjax-config.js` | MathJax settings (packages, numbering) | loaded before MathJax |
+| `mdedit/static/mathjax/tex-svg-full.js` | MathJax 3.2.2, full TeX to SVG build (vendored, 2.2 MB) | third-party; don't read or edit |
+| `mdedit/static/mathjax/LICENSE` | MathJax license (Apache 2.0) | third-party |
 | `mdedit/static/style.css` | editor styles, light and dark | |
 | `mdedit/.gitignore` | generated-output ignores | |
 
@@ -46,6 +52,7 @@ Update this file in the same PR that adds, moves, or deletes a file.
 | `mdedit/_test/test_*.py` | tests | fast; `test_browser.py` is marked `browser` |
 | `mdedit/_test/mock_github.py` | in-memory GitHub API stand-in | used by `test_github.py` |
 | `mdedit/_test/markdown_check.js` | node script with Markdown cases | run by `test_markdown.py` |
+| `mdedit/_test/equation_check.js` | node script rendering every palette entry | run by `test_equation.py` |
 
 ## Repository
 
@@ -67,4 +74,4 @@ Update this file in the same PR that adds, moves, or deletes a file.
 
 ## Don't read
 
-`docs/` (generated), `.venv/`, `htmlcov/`, `coverage.xml`.
+`docs/` (generated), `.venv/`, `htmlcov/`, `coverage.xml`, `mdedit/static/mathjax/` (minified third-party code).

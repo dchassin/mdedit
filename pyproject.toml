@@ -7,7 +7,7 @@ packages = ["mdedit"]
 
 [tool.setuptools.package-data]
 # every file the package reads at run time
-mdedit = ["*.py", "static/*.html", "static/*.css", "static/*.js"]
+mdedit = ["*.py", "static/*.html", "static/*.css", "static/*.js", "static/mathjax/*.js", "static/mathjax/LICENSE"]
 
 [tool.setuptools.dynamic]
 dependencies = {file=["requirements.txt"]}

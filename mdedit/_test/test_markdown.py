@@ -47,3 +47,11 @@ def test_roundtrip_keeps_meaning(results):
     # indented code becomes fenced code (same <pre>), but with no language class: allowed
     changed = [c for c in changed if "indented code" not in c["md"]]
     assert not changed, json.dumps(changed, indent=1)
+
+
+def test_editor_dom_math(results):
+    """Equations from the editor keep their TeX; text dollar signs never become math"""
+    if results["dom"] is None:
+        pytest.skip("jsdom is not installed (set NODE_PATH)")
+    bad = [c for c in results["dom"] if c["got"] != c["want"] or not c["stable"]]
+    assert not bad, json.dumps(bad, indent=1)

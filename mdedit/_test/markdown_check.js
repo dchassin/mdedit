@@ -1,6 +1,6 @@
 // Checks of mdedit/static/markdown.js, run by test_markdown.py with node.
 // Usage: node markdown_check.js PATH/TO/markdown.js
-// Prints one JSON object: {"parse": [...], "roundtrip": [...] or null}
+// Prints one JSON object: {"parse": [...], "roundtrip": [...] or null, "dom": [...] or null}
 // Round-trip checks need the jsdom package (found through NODE_PATH); without
 // it "roundtrip" is null.
 "use strict";
@@ -23,10 +23,22 @@ const parseCases = [
   ["[r]\n\n[r]: /u", '<p><a href="/u">r</a></p>'],
   ["H<sub>2</sub>O", "<p>H<sub>2</sub>O</p>"],
   ["---", "<hr>"],
+  // TeX math
+  ["$x^2$", '<p><span class="math" data-tex="x^2">x^2</span></p>'],
+  ["$$\\int_0^1 f$$", '<div class="math-display" data-tex="\\int_0^1 f">\\int_0^1 f</div>'],
+  ["$$\na &= b\n$$", '<div class="math-display" data-tex="a &amp;= b">a &amp;= b</div>'],
+  ["```math\nE=mc^2\n```", '<div class="math-display" data-fence="math" data-tex="E=mc^2">E=mc^2</div>'],
+  ["in $$a$$ text", '<p>in <span class="math" data-display="true" data-tex="a">a</span> text</p>'],
+  ["$1.00 and $2.00", "<p>$1.00 and $2.00</p>"],
+  ["$ x$ and $x $", "<p>$ x$ and $x $</p>"],
+  ["\\$x\\$", "<p>$x$</p>"],
+  ["$x$2", "<p>$x$2</p>"],
+  ["*a $x*y$ b*", '<p><em>a <span class="math" data-tex="x*y">x*y</span> b</em></p>'],
+  ["$a<b$", '<p><span class="math" data-tex="a&lt;b">a&lt;b</span></p>'],
 ];
 const parse = parseCases.map(([md, want]) => ({ md, want, got: MD.parse(md) }));
 
-let roundtrip = null;
+let roundtrip = null, domResults = null;
 let JSDOM = null;
 try { ({ JSDOM } = require("jsdom")); } catch (e) { /* not installed */ }
 if (JSDOM) {
@@ -44,11 +56,29 @@ if (JSDOM) {
     "***both*** **bold *nested*** *it **b** it* a_b_c _em_ __strong__ 5*3*2\n",
     "Text \\_ \\* \\` \\[ \\] \\\\ escapes\n\n- 1. not a list?\n- # not heading\n",
     "<script>alert(1)</script> & < > \"q\" mail <a@b.co>\n",
+    "Euler: $e^{i\\pi}+1=0$, money $1.00 and $2.00, escaped \\$5 and \\$x\\$.\n",
+    "$$\n\\begin{align}\na &= b \\label{e1}\\\\\nc &= d\n\\end{align}\n$$\n\nSee $\\eqref{e1}$.\n",
+    "```math\nE = mc^2\n```\n\nInline display $$\\sum_{i=1}^n i$$ here.\n",
+    "| a | b |\n| - | - |\n| $\\|x\\|$ | $x^2$ |\n\n- item with $\\alpha$\n- $$\\beta$$\n",
+    "$$x$$ at start, and text with $ sign and $$ signs\n",
   ];
   roundtrip = docs.map((md) => {
     r.innerHTML = MD.parse(md); const once = MD.serialize(r);
     r.innerHTML = MD.parse(once); const twice = MD.serialize(r);
     return { md, once, twice, sameHtml: MD.parse(md) === MD.parse(once) };
   });
+  // editor DOM -> markdown: equations keep their TeX and text "$" never turns into math
+  const domCases = [
+    ['<p>prices $1.00 and $2.00.<span class="math" data-tex="\\frac{a}{b}">rendered</span> and <code>$x$</code> and $5</p>', ["\\frac{a}{b}"]],
+    ['<p>x <span class="math" data-tex="a^2" data-rendered="1"><svg><text>junk</text></svg></span>\u200b y</p>', ["a^2"]],
+    ['<div class="math-display" data-tex="\\int_0^1 f"><svg></svg></div><p>cost $ 3 and $$</p>', ["\\int_0^1 f"]],
+    ['<ul><li>item <span class="math" data-display="true" data-tex="\\sum_i i">s</span></li></ul>', ["\\sum_i i"]],
+  ];
+  domResults = domCases.map(([html, want]) => {
+    r.innerHTML = html; const md = MD.serialize(r);
+    r.innerHTML = MD.parse(md);
+    const got = Array.from(r.querySelectorAll("[data-tex]")).map((e) => e.getAttribute("data-tex"));
+    return { html, md, want, got, stable: MD.serialize(r) === md };
+  });
 }
-process.stdout.write(JSON.stringify({ parse, roundtrip }));
+process.stdout.write(JSON.stringify({ parse, roundtrip, dom: domResults }));

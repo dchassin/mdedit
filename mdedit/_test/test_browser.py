@@ -67,3 +67,53 @@ def test_type_format_and_save(editor, browser, tmp_path):
     assert page.is_visible('.menu-item:has-text("Strikethrough")')
     page.keyboard.press("Escape")
     assert not errors
+
+
+def test_insert_and_edit_equations(editor, browser, tmp_path):
+    doc = tmp_path / "eq.md"
+    doc.write_text("Prices $1.00 and $2.00.\n\n$$\n\\begin{align} a &= b \\label{x} \\end{align}\n$$\n", encoding="utf-8")
+    c = editor(path=doc)
+    errors = []
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(c.url)
+    page.wait_for_selector("#editor .math-display[data-rendered] svg")
+    # a new inline equation from the menu, built with the palette
+    page.click("#editor p")
+    page.keyboard.press("End")
+    page.click('.menu-title:has-text("Insert")')
+    page.click('.menu-item:has-text("Inline equation")')
+    page.wait_for_selector(".eq-window")
+    page.click('.eq-tab:has-text("Templates")')
+    page.click('.eq-sym[title="\\\\sqrt{□}"]')
+    page.keyboard.type("x")
+    page.wait_for_selector(".eq-preview svg")
+    assert page.input_value(".eq-tex") == "\\sqrt{x}"
+    page.click(".eq-ok")
+    page.wait_for_selector("#editor p .math[data-rendered] svg")
+    # typing $...$ makes an inline equation too
+    page.keyboard.type(" and $y_1$ end")
+    page.keyboard.press("Control+s")
+    wait_for_title(page, lambda t: not t.startswith("•"))
+    assert doc.read_text(encoding="utf-8").startswith("Prices \\$1.00 and \\$2.00.$\\sqrt{x}$ and $y_1$ end\n")
+    # double-click edits; switching to display puts it on its own line
+    page.dblclick("#editor p .math >> nth=0")
+    page.wait_for_selector(".eq-window")
+    assert page.input_value(".eq-tex") == "\\sqrt{x}"
+    page.fill(".eq-tex", "\\sqrt{x^2+1}")
+    page.check('input[name="eq-mode"][value="display"]')
+    page.click(".eq-ok")
+    page.keyboard.press("Control+s")
+    wait_for_title(page, lambda t: not t.startswith("•"))
+    text = doc.read_text(encoding="utf-8")
+    assert "$$\n\\sqrt{x^2+1}\n$$" in text and "\\begin{align} a &= b \\label{x} \\end{align}" in text
+    # an error is reported in the popup
+    page.dblclick("#editor .math-display >> nth=0")
+    page.fill(".eq-tex", "\\frac{1}{")
+    end = time.time() + 5
+    while not page.inner_text(".eq-error") and time.time() < end:
+        page.wait_for_timeout(50)
+    assert "TeX error" in page.inner_text(".eq-error")
+    page.keyboard.press("Escape")
+    assert not page.is_visible(".eq-window")
+    assert not errors

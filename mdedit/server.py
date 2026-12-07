@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import re
 import secrets
 import sys
 import tempfile
@@ -69,8 +70,15 @@ def recent_key(g: dict) -> str:
                               separators=(",", ":"))
 
 
+STATIC_NAME = re.compile(r"^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$")
+
+
 def static_file(name: str) -> bytes:
-    return resources.files("mdedit").joinpath("static", name).read_bytes()
+    """Contents of a file in the package's static folder (`name` may contain `/`)"""
+    target = resources.files("mdedit").joinpath("static")
+    for part in name.split("/"):
+        target = target.joinpath(part)
+    return target.read_bytes()
 
 
 def file_info(path: Path) -> dict:
@@ -225,7 +233,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if path.startswith("/static/"):
             name = path[len("/static/"):]
-            if "/" in name or "\\" in name or name.startswith("."):
+            # plain names in static/ and its subfolders (static/mathjax/); no "..", hidden or empty parts
+            if not STATIC_NAME.match(name) or any(part.startswith(".") for part in name.split("/")):
                 return self._error("not found", 404)
             try:
                 body = static_file(name)

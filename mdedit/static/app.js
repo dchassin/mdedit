@@ -163,11 +163,11 @@
     });
     if (!editor.firstChild) editor.innerHTML = "<p><br></p>";
     const last = editor.lastElementChild;
-    if (last && /^(TABLE|PRE|HR|BLOCKQUOTE|UL|OL)$/.test(last.nodeName)) {
+    if (last && (/^(TABLE|PRE|HR|BLOCKQUOTE|UL|OL)$/.test(last.nodeName) || last.classList.contains("math-display"))) {
       const p = document.createElement("p"); p.innerHTML = "<br>"; editor.appendChild(p);
     }
     // keep a paragraph between consecutive tables / pre so the caret can go there
-    $$("table, hr", editor).forEach((t) => {
+    $$("table, hr, div.math-display", editor).forEach((t) => {
       if (t.parentNode === editor && (!t.previousElementSibling)) {
         const p = document.createElement("p"); p.innerHTML = "<br>"; editor.insertBefore(p, t);
       }
@@ -178,6 +178,8 @@
         if (first) { const th = t.createTHead(); th.appendChild(first); $$("td", first).forEach((td) => retag(td, "th")); }
       }
     });
+    $$(".math[data-tex], .math-display[data-tex]", editor).forEach((m) => m.setAttribute("contenteditable", "false"));
+    if (window.MDEquation) MDEquation.renderPending(editor);
     updateEmptyHint();
   }
 
@@ -190,7 +192,7 @@
   }
 
   function updateEmptyHint() {
-    const empty = editor.textContent.replace(/​/g, "") === "" && !editor.querySelector("img,hr,table,li,pre");
+    const empty = editor.textContent.replace(/​/g, "") === "" && !editor.querySelector("img,hr,table,li,pre,[data-tex]");
     editor.classList.toggle("is-empty", empty && state.mode !== "source");
   }
 
@@ -382,6 +384,7 @@
     canRedo() { return this.index < this.stack.length - 1; },
     apply(entry) {
       editor.innerHTML = entry.html;
+      if (window.MDEquation && editor.querySelector("[data-tex]")) MDEquation.renderAll(editor);
       editor.focus();
       restoreSel(entry.sel);
       if (!entry.sel) placeEnd();
@@ -1012,7 +1015,7 @@
   }
 
   async function copyAsHtml() {
-    const html = MD.parse(getMarkdown());
+    const html = window.MDEquation ? MDEquation.renderForExport(MD.parse(getMarkdown())).html : MD.parse(getMarkdown());
     try {
       if (window.ClipboardItem) {
         await navigator.clipboard.write([new ClipboardItem({
@@ -1106,6 +1109,16 @@
     if (!node || node.nodeType !== 3 || closestEl(node, "pre,code")) return false;
     const off = s.anchorOffset;
     const before = node.data.slice(0, off);
+    if (ch === "$") {
+      const mm = /(^|[^\\$])\$([^\s$](?:[^$]*?[^\s\\$])?)\$$/.exec(before.replace(/\u00a0/g, " "));
+      if (!mm || !mm[2].replace(/\u200b/g, "").trim()) return false;
+      const startAt = mm.index + mm[1].length;
+      const r = document.createRange();
+      r.setStart(node, startAt); r.setEnd(node, off);
+      r.deleteContents();
+      placeInlineMath(r, mm[2].replace(/\u200b/g, ""), false);
+      return true;
+    }
     let m, tag, inner, start;
     const tryRe = (re, t, group) => {
       const mm = re.exec(before);
@@ -1147,7 +1160,7 @@
     if (e.inputType === "insertText" && e.data) {
       const ch = e.data.slice(-1);
       if (ch === " ") changed = handleBlockShortcut();
-      else if ("`*_~".indexOf(ch) >= 0) changed = handleInlineShortcut(ch);
+      else if ("`*_~$".indexOf(ch) >= 0) changed = handleInlineShortcut(ch);
     }
     if (changed) { history.record(); }
     else history.recordSoon();
@@ -1204,6 +1217,11 @@
     const node = s.anchorNode;
     const mod = isMac ? e.metaKey : e.ctrlKey;
 
+    if (e.key === "Enter" && !e.shiftKey && !mod && !e.altKey && selectedMath()) {
+      e.preventDefault();
+      equationDialog(selectedMath());
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey && !mod && !e.altKey) {
       const pre = closestEl(node, "pre");
       if (pre) {
@@ -1217,6 +1235,13 @@
       if (blk && /^(P|DIV)$/.test(blk.nodeName) && s.isCollapsed) {
         const txt = blk.textContent.replace(/​/g, "").replace(/ /g, " ").trim();
         let m;
+        if (txt === "$$" && !closestEl(blk, "td,th")) {
+          e.preventDefault(); history.flush();
+          blk.innerHTML = "<br>"; setCaret(blk, 0);
+          stashSelection();
+          equationDialog(null, true);
+          return;
+        }
         if ((m = /^(```|~~~)\s*([^`\s]*)$/.exec(txt)) && !closestEl(blk, "li,td,th")) {
           e.preventDefault(); history.flush();
           const pre2 = document.createElement("pre"); const code = document.createElement("code");
@@ -1350,8 +1375,14 @@
     }
     $$("img.selected", editor).forEach((i) => i.classList.remove("selected"));
     if (e.target.nodeName === "IMG") e.target.classList.add("selected");
+    const math = e.target.closest && e.target.closest(".math[data-tex], .math-display[data-tex]");
+    if (math && editor.contains(math)) selectMath(math);
   });
-  editor.addEventListener("dblclick", (e) => { if (e.target.nodeName === "IMG") imageDialog(e.target); });
+  editor.addEventListener("dblclick", (e) => {
+    if (e.target.nodeName === "IMG") { imageDialog(e.target); return; }
+    const math = e.target.closest && e.target.closest(".math[data-tex], .math-display[data-tex]");
+    if (math && editor.contains(math)) { e.preventDefault(); equationDialog(math); }
+  });
   editor.addEventListener("mouseover", (e) => {
     const a = e.target.closest && e.target.closest("a");
     if (a) a.title = a.getAttribute("title") || ((a.getAttribute("href") || "") + "  (" + keyLabel("Mod+") + "click to open)");
@@ -1456,7 +1487,10 @@
   function textIndex() {
     const nodes = [], walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
     let text = "", n;
-    while ((n = walker.nextNode())) { nodes.push({ node: n, start: text.length }); text += n.data; }
+    while ((n = walker.nextNode())) {
+      if (n.parentElement && n.parentElement.closest("[data-tex]")) continue; // TeX is edited in the equation editor
+      nodes.push({ node: n, start: text.length }); text += n.data;
+    }
     return { nodes, text };
   }
   function posToPoint(idx, pos) {
@@ -1882,7 +1916,8 @@
 
   function exportHtmlString() {
     const md = getMarkdown();
-    const body = MD.parse(md);
+    const rendered = window.MDEquation ? MDEquation.renderForExport(MD.parse(md)) : { html: MD.parse(md), css: "" };
+    const body = rendered.html;
     const title = docName().replace(/\.[^.]+$/, "");
     const css = `body{max-width:800px;margin:40px auto;padding:0 20px;font:16px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1f2328}
 h1,h2{border-bottom:1px solid #e5e7eb;padding-bottom:.25em}h1,h2,h3,h4,h5,h6{line-height:1.25;margin:1.4em 0 .6em}
@@ -1891,7 +1926,9 @@ pre{background:#f3f4f6;padding:14px 16px;border-radius:6px;overflow:auto}pre cod
 blockquote{margin:0 0 1em;padding:0 1em;color:#667085;border-left:.25em solid #d0d7de}
 table{border-collapse:collapse}th,td{border:1px solid #d0d7de;padding:6px 12px}th{background:#f3f4f6}
 img{max-width:100%}hr{border:0;height:2px;background:#e5e7eb}li.task{list-style:none}
-li.task::before{content:"☐ ";margin-left:-1.3em}li.task.checked::before{content:"☑ "}`;
+li.task::before{content:"☐ ";margin-left:-1.3em}li.task.checked::before{content:"☑ "}
+.math-display{display:block;margin:0 0 1em;overflow-x:auto;text-align:center}
+${rendered.css}`;
     return `<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(title)}</title>\n<style>\n${css}\n</style>\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
   }
 
@@ -2033,7 +2070,16 @@ li.task::before{content:"☐ ";margin-left:-1.3em}li.task.checked::before{conten
     $("#outline").hidden = !state.outline;
     updateOutline();
     savePrefs();
+    if (typeof rerenderMathSoon === "function") rerenderMathSoon();
   }
+  // equation numbers are placed for the width of the page: redraw after it changes
+  let mathResizeTimer = null;
+  function rerenderMathSoon() {
+    clearTimeout(mathResizeTimer);
+    mathResizeTimer = setTimeout(() => { if (window.MDEquation && editor.querySelector("[data-tex]")) MDEquation.renderAll(editor); }, 250);
+  }
+  window.addEventListener("resize", rerenderMathSoon);
+
   function zoom(delta) {
     state.zoom = delta === 0 ? 1 : Math.max(0.6, Math.min(2.2, Math.round((state.zoom + delta) * 10) / 10));
     applyView();
@@ -2073,6 +2119,7 @@ li.task::before{content:"☐ ";margin-left:-1.3em}li.task.checked::before{conten
       ["Image", "![alt text](image.png)"], ["Bulleted list", "- item"], ["Numbered list", "1. item"],
       ["Task list", "- [ ] to do\n- [x] done"], ["Block quote", "> quoted text"], ["Code block", "```python\ncode\n```"],
       ["Horizontal line", "---"], ["Table", "| A | B |\n| - | - |\n| 1 | 2 |"], ["Line break", "end a line with \\"],
+      ["Inline equation", "$e^{i\\pi} + 1 = 0$"], ["Display equation", "$$\n\\int_0^1 x^2\\,dx = \\tfrac13\n$$"],
     ];
     const html = '<p>While typing in rich text mode, the markers for headings, lists, quotes, code blocks, horizontal lines and inline styles convert automatically.</p><table class="shortcuts">' +
       rows.map(([a, b]) => `<tr><td>${esc(a)}</td><td><span class="cheat">${esc(b)}</span></td></tr>`).join("") + "</table>";
@@ -2486,6 +2533,155 @@ li.task::before{content:"☐ ";margin-left:-1.3em}li.task.checked::before{conten
   }
 
   /* ================================================================== */
+  /* Equations                                                           */
+  /* ================================================================== */
+  let selectedMathEl = null;
+  function selectMath(m) {
+    $$(".math.selected, .math-display.selected", editor).forEach((x) => x.classList.remove("selected"));
+    selectedMathEl = m;
+    if (!m) return;
+    m.classList.add("selected");
+    const r = document.createRange(); r.selectNode(m);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    updateToolbarState();
+  }
+  function selectedMath() {
+    if (selectedMathEl && !editor.contains(selectedMathEl)) selectedMathEl = null;
+    const r = selRange() || savedRange;
+    if (selectedMathEl && r) {
+      // still selected only if the selection is the equation itself
+      const c = r.cloneContents();
+      if (c.childNodes.length === 1 && c.firstChild.nodeType === 1 && c.firstChild.hasAttribute("data-tex")) return selectedMathEl;
+      if (r.collapsed && closestEl(r.startContainer, "[data-tex]") === selectedMathEl) return selectedMathEl;
+    }
+    if (r && !r.collapsed) {
+      const c = r.cloneContents();
+      if (c.childNodes.length === 1 && c.firstChild.nodeType === 1 && c.firstChild.hasAttribute("data-tex")) {
+        const inside = closestEl(r.startContainer.childNodes[r.startOffset] || r.startContainer, ".math[data-tex], .math-display[data-tex]");
+        if (inside) return inside;
+      }
+    }
+    return null;
+  }
+  document.addEventListener("selectionchange", () => {
+    if (!selectedMathEl) return;
+    const r = selRange();
+    if (!r || !r.intersectsNode(selectedMathEl)) { selectedMathEl.classList.remove("selected"); selectedMathEl = null; }
+  });
+
+  function makeMath(tex, display, block) {
+    const m = document.createElement(block ? "div" : "span");
+    m.className = block ? "math-display" : "math";
+    if (display && !block) m.setAttribute("data-display", "true");
+    m.setAttribute("data-tex", tex);
+    m.setAttribute("contenteditable", "false");
+    m.textContent = tex;
+    return m;
+  }
+
+  // Inline equation at a range; a zero-width space after it gives the caret a place to go
+  function placeInlineMath(range, tex, display) {
+    const m = makeMath(tex, display, false);
+    range.deleteContents();
+    range.insertNode(m);
+    const zw = document.createTextNode("\u200b");
+    m.after(zw);
+    setCaret(zw, 1);
+    if (window.MDEquation) MDEquation.renderPending(editor);
+    return m;
+  }
+
+  // Display equation at a range: on its own line, splitting the paragraph if needed
+  function placeDisplayMath(range, tex) {
+    const node = range.startContainer;
+    if (closestEl(node, "td,th,h1,h2,h3,h4,h5,h6")) return placeInlineMath(range, tex, true); // tables and headings: inline, display style
+    const m = makeMath(tex, true, true);
+    const blk = closestEl(node, "p,li,blockquote,div.math-display,pre") || null;
+    range.deleteContents();
+    if (!blk) { editor.appendChild(m); }
+    else if (blk.nodeName === "P") {
+      const tail = document.createRange();
+      tail.setStart(range.endContainer, range.endOffset); tail.setEnd(blk, blk.childNodes.length);
+      const after = tail.extractContents();
+      const empty = (n) => !n.textContent.replace(/[\u200b\s]/g, "") && !(n.querySelector && n.querySelector("img,[data-tex]"));
+      if (empty(blk)) blk.replaceWith(m); else blk.after(m);
+      if (!empty(after)) { const p2 = document.createElement("p"); p2.appendChild(after); m.after(p2); }
+    } else if (blk.nodeName === "LI") { blk.appendChild(m); }
+    else { blk.after(m); }
+    let next = m.nextElementSibling;
+    if (!next) { next = document.createElement("p"); next.innerHTML = "<br>"; m.after(next); }
+    if (next.nodeName === "P") setCaret(next, 0);
+    return m;
+  }
+
+  function equationDialog(existing, wantDisplay) {
+    if (!ensureRich()) return;
+    if (!window.MDEquation) { toast("The equation editor did not load.", true); return; }
+    if (!existing) stashSelection();
+    if (!savedRange && !existing) { editor.focus(); placeEnd(); stashSelection(); }
+    const r0 = existing ? null : savedRange;
+    if (r0 && closestEl(r0.startContainer, "pre,code")) { toast("Equations cannot go inside code."); return; }
+    const isBlockEl = existing && existing.classList.contains("math-display");
+    const display = existing ? (isBlockEl || existing.getAttribute("data-display") === "true") : !!wantDisplay;
+    const selectedText = r0 && !r0.collapsed ? r0.toString().replace(/\u200b/g, "") : "";
+    const inCell = (existing || r0) && closestEl(existing || r0.startContainer, "td,th,h1,h2,h3,h4,h5,h6");
+    MDEquation.open({
+      tex: existing ? existing.getAttribute("data-tex") : selectedText.trim(),
+      display, isNew: !existing,
+      displayLocked: inCell ? "Equations in tables and headings stay in the line of text." : "",
+    }, { onOpen: (win) => dialogStack.push(win), onClose: () => { dialogStack.pop(); } }).then((res) => {
+      if (!res) { if (existing) selectMath(existing); else restoreStash(); return; }
+      history.flush();
+      if (res.action === "delete") {
+        if (existing) {
+          const next = existing.nextSibling;
+          if (next && next.nodeType === 3 && next.data === "\u200b") next.remove();
+          const parent = existing.parentNode;
+          existing.remove();
+          if (parent && parent !== editor && !parent.textContent.trim() && !parent.querySelector("img,[data-tex],br")) parent.appendChild(document.createElement("br"));
+          editor.focus();
+          endEdit();
+        }
+        return;
+      }
+      let m;
+      if (existing) {
+        const wasBlock = existing.classList.contains("math-display");
+        const asBlock = res.display && !inCell;
+        if (wasBlock === asBlock) {
+          existing.setAttribute("data-tex", res.tex);
+          if (!asBlock) { if (res.display) existing.setAttribute("data-display", "true"); else existing.removeAttribute("data-display"); }
+          existing.removeAttribute("data-rendered");
+          m = existing;
+        } else if (asBlock) {
+          // inline -> display: put the equation on its own line where it was
+          const r = document.createRange(); r.selectNode(existing);
+          m = placeDisplayMath(r, res.tex);
+        } else {
+          // display -> inline: a paragraph holding the equation
+          const p = document.createElement("p");
+          m = makeMath(res.tex, false, false);
+          p.appendChild(m); p.appendChild(document.createTextNode("\u200b"));
+          existing.replaceWith(p);
+        }
+      } else {
+        restoreStash();
+        const r = selRange() || (() => { placeEnd(); return selRange(); })();
+        m = res.display && !inCell ? placeDisplayMath(r, res.tex) : placeInlineMath(r, res.tex, res.display);
+      }
+      editor.focus();
+      endEdit();
+      if (m && editor.contains(m)) {
+        // caret after the equation
+        const after = m.nextSibling;
+        if (m.nodeName === "SPAN" && after && after.nodeType === 3) setCaret(after, Math.min(1, after.length));
+      }
+      if (window.MDEquation) MDEquation.renderAll(editor);
+      history.record();
+    });
+  }
+
+  /* ================================================================== */
   /* Command table                                                       */
   /* ================================================================== */
   const inTable = () => state.mode !== "source" && !!currentCellFromStash();
@@ -2555,6 +2751,9 @@ li.task::before{content:"☐ ";margin-left:-1.3em}li.task.checked::before{conten
     "hr": { run: insertHr, enabled: rich },
     "insert-codeblock": { run: toggleCodeBlock, enabled: rich },
     "insert-task": { run: toggleTaskList, enabled: rich },
+    "eq-inline": { run: () => equationDialog(selectedMath() || null, false), enabled: rich },
+    "eq-display": { run: () => { const m = selectedMath(); if (m) equationDialog(m); else equationDialog(null, true); }, enabled: rich },
+    "eq-edit": { run: () => { const m = selectedMath(); if (m) equationDialog(m); }, enabled: () => rich() && !!selectedMath() },
     "insert-date": { run: () => { if (ensureRich()) { restoreStash(); insertHtml(esc(new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }))); } }, enabled: rich },
     "insert-br": { run: () => { if (ensureRich()) { restoreStash(); insertHtml("<br>"); } }, enabled: rich },
 
@@ -2693,6 +2892,10 @@ li.task::before{content:"☐ ";margin-left:-1.3em}li.task.checked::before{conten
       { id: "insert-codeblock", label: "Code block", key: "Mod+Alt+C" },
       { id: "insert-task", label: "Task list" },
       { id: "hr", label: "Horizontal line" },
+      SEP,
+      { id: "eq-inline", label: "Inline equation…", key: "Mod+M" },
+      { id: "eq-display", label: "Display equation…", key: "Mod+Shift+M" },
+      { id: "eq-edit", label: "Edit equation…", key: "Enter", hideKey: false },
       { id: "insert-br", label: "Line break", key: "Shift+Enter" },
       SEP,
       { id: "insert-date", label: "Today's date" },
@@ -2936,6 +3139,7 @@ li.task::before{content:"☐ ";margin-left:-1.3em}li.task.checked::before{conten
     image: '<rect x="3" y="4" width="18" height="16" rx="1"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/>',
     table: '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/>',
     hr: '<path d="M3 12h18"/><path d="M7 6h10M7 18h10" opacity=".35"/>',
+    "eq-inline": '<path d="M17 5H7l6 7-6 7h10"/>',
     ul: '<path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
     ol: '<path d="M10 6h11M10 12h11M10 18h11M4 4v4M3 8h2M3 13.5a1 1 0 0 1 2 0c0 1-2 1.5-2 2.5h2"/>',
     task: '<rect x="3" y="4" width="6" height="6" rx="1"/><path d="m4.5 7 1 1 2-2M12 7h9M12 17h9"/><rect x="3" y="14" width="6" height="6" rx="1"/>',
@@ -2953,7 +3157,7 @@ li.task::before{content:"☐ ";margin-left:-1.3em}li.task.checked::before{conten
     ["undo", "Undo"], ["redo", "Redo"], "|",
     "block", "|",
     ["bold", "Bold", "B"], ["italic", "Italic", "I"], ["underline", "Underline", "U"], ["strike", "Strikethrough", "S"], ["code", "Inline code"], "|",
-    ["link", "Insert link"], ["image", "Insert image"], ["table", "Insert table"], ["hr", "Horizontal line"], "|",
+    ["link", "Insert link"], ["image", "Insert image"], ["table", "Insert table"], ["hr", "Horizontal line"], ["eq-inline", "Insert equation"], "|",
     ["ul", "Bulleted list"], ["ol", "Numbered list"], ["task", "Task list"], ["quote", "Block quote"], ["codeblock", "Code block"], "|",
     ["outdent", "Decrease indent"], ["indent", "Increase indent"], ["clear", "Clear formatting"], "|",
     ["find", "Find and replace"], ["mode-split", "Split view", null, "split"], ["toggle-source", "Markdown source", null, "source"],
@@ -3022,6 +3226,8 @@ li.task::before{content:"☐ ";margin-left:-1.3em}li.task.checked::before{conten
       if (richMode) {
         if (inSel("li")) label = inSel("li.task") ? "Task list item" : "List item";
         if (inSel("td,th")) label = "Table cell";
+        const sm = selectedMath();
+        if (sm) label = (sm.classList.contains("math-display") ? "Display equation" : "Inline equation") + " · Enter or double-click to edit";
         if (inSel("blockquote")) label += " (quote)";
         if (bt === "pre") { const r = selRange(); const pre = r && closestEl(r.startContainer, "pre"); if (pre && pre.dataset.lang) label += " · " + pre.dataset.lang; }
       } else label = "Markdown";
@@ -3118,6 +3324,7 @@ li.task::before{content:"☐ ";margin-left:-1.3em}li.task.checked::before{conten
     loadDocument(data.content, data.path, data.mtime);
     if (data.initialUrl) openGitHubUrl(data.initialUrl, true);
     startTabSignals();
+    if (window.MDEquation) MDEquation.whenReady(() => { MDEquation.renderAll(editor); history.reset(); refreshAll(); });
     if (data.loadError) toast("Could not read the file: " + data.loadError, true);
     if (data.path && !data.mtime && !data.loadError) $("#st-msg").textContent = "New file — it will be created when you save.";
     history.reset();
