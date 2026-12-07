@@ -62,7 +62,7 @@ Update this file in the same PR that adds, moves, or deletes a file.
 | `LICENSE` | MIT | |
 | `.gitignore` | | |
 | `.gitattributes` | | |
-| `.github/workflows/*.yaml` | CI: tests, approved-issue check, issue assignment | |
+| `.github/workflows/*.yaml` | CI: tests, docs deployment to GitHub Pages, approved-issue check, issue assignment | |
 | `.github/check_manifest.py` | checks this file | run in CI |
 
 ## Don't read

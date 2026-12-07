@@ -12,7 +12,9 @@ that serves a browser editor (plain HTML/CSS/JavaScript, no build step) and
 reads and writes Markdown files on disk or in GitHub repositories. Alpha;
 unreleased (`version = "0.0.0"`).
 
-- Docs: `README.md` (user guide) and the `mdedit` package docstring (pdoc)
+- Docs: `README.md` (user guide) and the `mdedit` package docstring, published
+  with pdoc at https://dchassin.github.io/mdedit/ (coverage report under
+  `/coverage/`) by `.github/workflows/deploy-pages.yaml`
 - Maintainer: David P. Chassin
 - CLI entry point: `mdedit` -> `mdedit.cli:main`
 
@@ -62,6 +64,10 @@ make docs
 
 CI (`validate.yaml`) runs pylint, the manifest check and the tests on Python
 3.9, 3.12 and 3.13 with node and jsdom; the browser test is skipped there.
+After Validation passes on `main`, `deploy-pages.yaml` runs `make docs`, adds
+that run's coverage report as `docs/coverage/`, and deploys to GitHub Pages
+(`workflow_run` uses the workflow file on `main`, so changes to it can only be
+tried after merge).
 
 ## Known rough edges (don't "fix" silently; mention or ask)
 
