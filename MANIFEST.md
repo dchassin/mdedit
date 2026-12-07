@@ -18,6 +18,7 @@ Update this file in the same PR that adds, moves, or deletes a file.
 - Add an API route: `Handler.do_GET`/`do_POST` in `mdedit/server.py`; test in `mdedit/_test/test_server.py`
 - Change GitHub behavior: `mdedit/github.py` (server) and the GitHub section of `mdedit/static/app.js`; stand-in in `mdedit/_test/mock_github.py`
 - Change what happens when tabs close: `mdedit/lifecycle.py`; `tabSignal` in `mdedit/static/app.js`
+- Change text color or backgrounds: `hexColor`, `colorStyle`, `divAttrs`, the SPAN/FONT case and `serializeBlocks` in `mdedit/static/markdown.js`; the colors section (`TEXT_COLORS`, `COLOR_KINDS`, `customColorDialog`) in `mdedit/static/app.js`
 - Change paragraph alignment: `alignOf`/`serializeBlocks` and `RE.alignOpen`/`RE.alignLine` in `mdedit/static/markdown.js`; `setAlignment` and the Format > Align menu in `mdedit/static/app.js`
 - Change equations: Markdown syntax in `mdedit/static/markdown.js` (`mathAt`, `protectDollars`); popup and palettes in `mdedit/static/equation.js`; editor integration in the Equations section of `mdedit/static/app.js`; MathJax settings in `mdedit/static/mathjax-config.js`
 - Update MathJax: replace `mdedit/static/mathjax/tex-svg-full.js` and `LICENSE` from the `mathjax` npm package (version 3), and the version in `.github/workflows/validate.yaml` and `README.md`

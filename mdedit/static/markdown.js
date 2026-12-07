@@ -12,14 +12,20 @@
  * whitelist of inline HTML tags (u, sub, sup, mark, kbd, br), and TeX math:
  * $inline$, $$display$$ (inline or as a block) and ```math fenced blocks.
  *
- * Paragraph alignment, which Markdown lacks, uses the HTML that GitHub renders:
- *   <div align="center">          (left, center, right or justify)
+ * Text color and text background, which Markdown lacks, use inline HTML:
+ * <span style="color: #rrggbb; background-color: #rrggbb">text</span> (either
+ * property alone too; also read: <font color="...">). Only plain color values
+ * are kept: #rgb, #rrggbb, rgb(r, g, b) or a color name; #rrggbb is written.
+ *
+ * Paragraph alignment and background, which Markdown lacks, use a div:
+ *   <div align="center" style="background-color: #rrggbb">   (either attribute alone too;
+ *                                                             align: left, center, right, justify)
  *   (blank line, Markdown blocks, blank line)
  *   </div>
  * and the one-line forms <p align="...">text</p> and <h1 align="...">text</h1>.
- * Both parse to <div data-align="..." style="text-align:..."> around the blocks;
- * the serializer groups consecutive blocks that have the
- * same text-align (style or align attribute) into one such div.
+ * They parse to <div data-align data-bg style="text-align;background-color"> around
+ * the blocks; the serializer groups consecutive blocks that have the same
+ * alignment and background into one such div.
  *
  * Math is parsed into placeholder elements that carry the TeX source:
  *   <span class="math" data-tex="...">...</span>        inline ($...$)
@@ -117,7 +123,59 @@
     return '<span class="math"' + (display ? ' data-display="true"' : "") + ' data-tex="' + esc(tex) + '">' + esc(tex) + "</span>";
   }
 
-  function Inline(refs, opts) { this.refs = refs || {}; this.opts = opts || {}; }
+  function Inline(refs, opts) { this.refs = refs || {}; this.opts = opts || {}; this.colorSpans = 0; }
+
+  /* A color value that is safe to put in a style attribute, as #rrggbb (or a color name), or "" */
+  var COLOR_NAMES = /^(black|white|gray|grey|silver|red|maroon|orange|yellow|olive|lime|green|teal|aqua|cyan|blue|navy|purple|fuchsia|magenta|pink|brown|gold|indigo|violet|darkred|darkgreen|darkblue|darkorange|crimson|tomato|coral|salmon|orchid|plum|tan|chocolate|sienna|steelblue|royalblue|slategray|dimgray|darkgray|lightgray)$/i;
+  function hexColor(c) {
+    c = String(c || "").trim().toLowerCase();
+    var m;
+    if ((m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(c))) return "#" + m[1] + m[1] + m[2] + m[2] + m[3] + m[3];
+    if (/^#[0-9a-f]{6}$/.test(c)) return c;
+    if ((m = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*([\d.]+)\s*)?\)$/.exec(c))) {
+      if (m[4] !== undefined && parseFloat(m[4]) === 0) return "";
+      return "#" + [m[1], m[2], m[3]].map(function (v) { return ("0" + Math.min(255, +v).toString(16)).slice(-2); }).join("");
+    }
+    return COLOR_NAMES.test(c) ? c : "";
+  }
+
+  /* color and background-color of a style attribute; null if it holds anything else */
+  function colorStyle(style) {
+    var out = { color: "", bg: "" }, any = false;
+    var decls = String(style || "").split(";");
+    for (var k = 0; k < decls.length; k++) {
+      var d = decls[k].trim();
+      if (!d) continue;
+      var mm = /^([a-z-]+)\s*:\s*(.+)$/i.exec(d);
+      if (!mm) return null;
+      var prop = mm[1].toLowerCase(), val = hexColor(mm[2]);
+      if (!val) return null;
+      if (prop === "color") out.color = val;
+      else if (prop === "background-color" || prop === "background") out.bg = val;
+      else return null;
+      any = true;
+    }
+    return any ? out : null;
+  }
+
+  /* align and background of <div align="..." style="background-color: ..."> attributes; null if invalid */
+  function divAttrs(attrs) {
+    var out = { align: "", bg: "" }, re = /\s+(align|style)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))/gi, mm, seen = false;
+    while ((mm = re.exec(attrs))) {
+      var val = mm[3] !== undefined ? mm[3] : mm[4] !== undefined ? mm[4] : mm[5];
+      if (mm[1].toLowerCase() === "align") {
+        var a = val.trim().toLowerCase();
+        if (!/^(left|center|right|justify)$/.test(a)) return null;
+        if (a !== "left") out.align = a;
+      } else {
+        var cs = colorStyle(val);
+        if (!cs || cs.color) return null;
+        out.bg = cs.bg;
+      }
+      seen = true;
+    }
+    return seen ? out : null;
+  }
 
   // Find closing backtick run of exactly n backticks starting at i.
   function findCodeClose(s, i, n) {
@@ -303,6 +361,17 @@
         if (m) { out += '<a href="' + esc(m[1]) + '">' + esc(m[1].replace(/^mailto:/i, "")) + "</a>"; i += m[0].length; continue; }
         m = /^<([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})>/.exec(rest);
         if (m) { out += '<a href="mailto:' + esc(m[1]) + '">' + esc(m[1]) + "</a>"; i += m[0].length; continue; }
+        // text color: <span style="color: ...">, <font color="..."> and their closing tags
+        var cst = null;
+        m = /^<span\s+style\s*=\s*(["'])([^"']*)\1\s*>/i.exec(rest);
+        if (m) cst = colorStyle(m[2]);
+        else if ((m = /^<font\s+color\s*=\s*(["']?)([^"'\s>]+)\1\s*>/i.exec(rest)) && hexColor(m[2])) cst = { color: hexColor(m[2]), bg: "" };
+        if (m && cst) {
+          out += '<span style="' + [cst.color ? "color:" + cst.color : "", cst.bg ? "background-color:" + cst.bg : ""].filter(Boolean).join(";") + '">';
+          this.colorSpans++; i += m[0].length; continue;
+        }
+        m = /^<\/(span|font)\s*>/i.exec(rest);
+        if (m && this.colorSpans > 0) { out += "</span>"; this.colorSpans--; i += m[0].length; continue; }
         m = /^<(\/?)([a-z]+)\s*(\/?)>/i.exec(rest);
         if (m && INLINE_TAGS.indexOf(m[2].toLowerCase()) >= 0) {
           var tag = m[2].toLowerCase();
@@ -382,7 +451,7 @@
     hr: /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/,
     fence: /^( {0,3})(`{3,}|~{3,})\s*([^`\s]*)[^`]*$/,
     mathBlock: /^ {0,3}\$\$/,
-    alignOpen: /^ {0,3}<div\s+align\s*=\s*["']?(left|center|right|justify)["']?\s*>\s*$/i,
+    alignOpen: /^ {0,3}<div((?:\s+(?:align|style)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))+)\s*>\s*$/i,
     alignLine: /^ {0,3}<(p|h[1-6])\s+align\s*=\s*["']?(left|center|right|justify)["']?\s*>(.*?)<\/\1>\s*$/i,
     quote: /^ {0,3}> ?/,
     bullet: /^( {0,3})([-*+])( +|$)(.*)$/,
@@ -469,9 +538,11 @@
           if (/^ {0,3}<div[\s>]/i.test(lines[k2])) depth++;
           else if (/^ {0,3}<\/div>\s*$/i.test(lines[k2]) && --depth === 0) break;
         }
-        if (k2 < n) {
-          var al = m[1].toLowerCase();
-          out.push('<div data-align="' + al + '" style="text-align:' + al + '">' + this.blocks(lines.slice(i + 1, k2)) + "</div>");
+        var wrap = divAttrs(m[1]);
+        if (k2 < n && wrap) {
+          var css = [wrap.align ? "text-align:" + wrap.align : "", wrap.bg ? "background-color:" + wrap.bg : ""].filter(Boolean).join(";");
+          out.push("<div" + (wrap.align ? ' data-align="' + wrap.align + '"' : "") + (wrap.bg ? ' data-bg="' + wrap.bg + '"' : "") +
+            ' style="' + css + '">' + this.blocks(lines.slice(i + 1, k2)) + "</div>");
           i = k2 + 1; continue;
         }
       }
@@ -823,6 +894,11 @@
         if (st.italic) inner = wrapDelim(inner, "*");
         if (st.bold) inner = wrapDelim(inner, "**");
         if (st.underline) inner = inner.trim() ? "<u>" + inner + "</u>" : inner;
+        var color = hexColor((n.style && n.style.color) || n.getAttribute("color"));
+        var bg = hexColor(n.style && n.style.backgroundColor);
+        if ((color || bg) && inner.trim()) {
+          inner = '<span style="' + [color ? "color: " + color : "", bg ? "background-color: " + bg : ""].filter(Boolean).join("; ") + '">' + inner + "</span>";
+        }
         return inner;
       default:
         if (isBlock(n)) return serializeInline(n, ctx) + " ";
@@ -856,6 +932,10 @@
 
   /* Alignment of a block element: "center", "right", "justify", or "" (the default, left) */
   var ALIGNABLE = { P: 1, H1: 1, H2: 1, H3: 1, H4: 1, H5: 1, H6: 1, UL: 1, OL: 1, BLOCKQUOTE: 1, DIV: 1 };
+  function bgOf(el) {
+    if (el.nodeType !== 1 || !ALIGNABLE[el.nodeName] || el.hasAttribute("data-tex")) return "";
+    return hexColor(el.getAttribute("data-bg") || (el.style && el.style.backgroundColor) || "");
+  }
   function alignOf(el) {
     if (el.nodeType !== 1 || !ALIGNABLE[el.nodeName] || el.hasAttribute("data-tex")) return "";
     var a = (el.getAttribute("data-align") || (el.style && el.style.textAlign) || el.getAttribute("align") || "").toLowerCase();
@@ -870,22 +950,22 @@
     function flush() {
       if (inlineBuf !== null) {
         var t = cleanInline(inlineBuf);
-        if (t.trim()) items.push({ md: escapeLineStart(t), align: "" });
+        if (t.trim()) items.push({ md: escapeLineStart(t), align: "", bg: "" });
         inlineBuf = null;
       }
     }
     for (var c = container.firstChild; c; c = c.nextSibling) {
       if (c.nodeType === 1 && isBlock(c)) {
         flush();
-        var align = ctx.inList ? "" : alignOf(c);
+        var align = ctx.inList ? "" : alignOf(c), bgc = ctx.inList ? "" : bgOf(c);
         if (c.nodeName === "DIV" && !c.hasAttribute("data-tex") && !ctx.inList) {
-          // a wrapper (aligned or not): its blocks, aligned like the wrapper unless they say otherwise
+          // a wrapper: its blocks, aligned and shaded like the wrapper unless they say otherwise
           var inner = serializeBlocks(c, ctx, true);
-          inner.forEach(function (it) { items.push({ md: it.md, align: it.align || align }); });
+          inner.forEach(function (it) { items.push({ md: it.md, align: it.align || align, bg: it.bg || bgc }); });
           continue;
         }
         var b = blockNode(c, ctx);
-        if (b !== null && b !== undefined && b !== "") items.push({ md: b, align: align });
+        if (b !== null && b !== undefined && b !== "") items.push({ md: b, align: align, bg: bgc });
       } else if (c.nodeType === 3 || c.nodeType === 1) {
         if (c.nodeType === 1 && c.nodeName === "BR" && inlineBuf === null) continue;
         var s = inlineNode(c, ctx);
@@ -894,13 +974,15 @@
     }
     flush();
     if (raw) return items;
-    // consecutive blocks with the same alignment share one <div align="...">
+    // consecutive blocks with the same alignment and background share one div
     var blocks = [];
     for (var i = 0; i < items.length; i++) {
-      if (!items[i].align) { blocks.push(items[i].md); continue; }
+      var it = items[i];
+      if (!it.align && !it.bg) { blocks.push(it.md); continue; }
       var j = i, group = [];
-      while (j < items.length && items[j].align === items[i].align) group.push(items[j++].md);
-      blocks.push('<div align="' + items[i].align + '">\n\n' + group.join("\n\n") + "\n\n</div>");
+      while (j < items.length && items[j].align === it.align && items[j].bg === it.bg) group.push(items[j++].md);
+      blocks.push("<div" + (it.align ? ' align="' + it.align + '"' : "") + (it.bg ? ' style="background-color: ' + it.bg + '"' : "") +
+        ">\n\n" + group.join("\n\n") + "\n\n</div>");
       i = j - 1;
     }
     return blocks;
@@ -1072,5 +1154,5 @@
     return md.replace(/\n{3,}/g, "\n\n").replace(/\s+$/, "") + "\n";
   }
 
-  return { parse: parse, parseInline: parseInline, serialize: serialize, escapeHtml: esc };
+  return { parse: parse, parseInline: parseInline, serialize: serialize, escapeHtml: esc, hexColor: hexColor };
 });

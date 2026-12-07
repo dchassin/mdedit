@@ -16,16 +16,18 @@
     path: null, mtime: null, savedMd: "", dirty: false, mode: "rich",
     recent: [], cwd: "", home: "", sep: "/",
     zoom: 1, theme: "light", wide: false, toolbar: true, statusbar: true, outline: false,
+    customColors: [],
   };
 
   const PREFS_KEY = "mdedit.prefs";
+  const CMD_EXTRA = {}; // commands defined next to their features, added to CMD below
   function loadPrefs() {
     try { Object.assign(state, JSON.parse(localStorage.getItem(PREFS_KEY) || "{}")); } catch (e) { /* ignore */ }
     if (!localStorage.getItem(PREFS_KEY) && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches) state.theme = "dark";
   }
   function savePrefs() {
-    const { zoom, theme, wide, toolbar, statusbar, outline } = state;
-    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ zoom, theme, wide, toolbar, statusbar, outline })); } catch (e) { /* ignore */ }
+    const { zoom, theme, wide, toolbar, statusbar, outline, customColors } = state;
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ zoom, theme, wide, toolbar, statusbar, outline, customColors })); } catch (e) { /* ignore */ }
   }
 
   async function api(route, body) {
@@ -129,10 +131,14 @@
 
   const ALIGNABLE_BLOCK = /^(P|H[1-6]|UL|OL|BLOCKQUOTE)$/;
   function normalizeEditor() {
-    // <div data-align> from the parser: give its blocks the alignment, then drop the wrapper
-    $$("div[data-align]", editor).forEach((w) => {
-      const a = w.getAttribute("data-align");
-      Array.from(w.children).forEach((c) => { if (ALIGNABLE_BLOCK.test(c.nodeName) && !c.style.textAlign && a !== "left") c.style.textAlign = a; });
+    // <div data-align data-bg> from the parser: give its blocks the alignment and background, then drop the wrapper
+    $$("div[data-align], div[data-bg]", editor).forEach((w) => {
+      const a = w.getAttribute("data-align"), bgc = w.getAttribute("data-bg");
+      Array.from(w.children).forEach((c) => {
+        if (!ALIGNABLE_BLOCK.test(c.nodeName)) return;
+        if (a && a !== "left" && !c.style.textAlign) c.style.textAlign = a;
+        if (bgc && !c.style.backgroundColor) c.style.backgroundColor = bgc;
+      });
       while (w.firstChild) w.parentNode.insertBefore(w.firstChild, w);
       w.remove();
     });
@@ -950,6 +956,13 @@
     if (html) {
       const doc = new DOMParser().parseFromString(html, "text/html");
       $$("script,style,meta,link,title,noscript,iframe,object", doc).forEach((e) => e.remove());
+      // other apps mark ordinary text black on white; keep only real colors
+      $$("[style*=color], font[color], [style*=background]", doc).forEach((e) => {
+        const c = MD.hexColor((e.style && e.style.color) || e.getAttribute("color") || "");
+        if (!c || c === "#000000" || c === "black") { if (e.style) e.style.color = ""; e.removeAttribute("color"); }
+        const bgc = MD.hexColor((e.style && e.style.backgroundColor) || "");
+        if (e.style && (!bgc || bgc === "#ffffff" || bgc === "white")) e.style.backgroundColor = "";
+      });
       md = MD.serialize(doc.body);
     } else md = text;
     const inCell = r && closestEl(r.startContainer, "td,th");
@@ -2134,7 +2147,10 @@ ${rendered.css}`;
       ["Strikethrough", "~~deleted~~"], ["Inline code", "`code`"], ["Link", "[text](https://example.com)"],
       ["Image", "![alt text](image.png)"], ["Bulleted list", "- item"], ["Numbered list", "1. item"],
       ["Task list", "- [ ] to do\n- [x] done"], ["Block quote", "> quoted text"], ["Code block", "```python\ncode\n```"],
-      ["Horizontal line", "---"], ["Centered text (also right, justify)", "<div align=\"center\">\n\ntext\n\n</div>"], ["Table", "| A | B |\n| - | - |\n| 1 | 2 |"], ["Line break", "end a line with \\"],
+      ["Horizontal line", "---"], ["Centered text (also right, justify)", "<div align=\"center\">\n\ntext\n\n</div>"],
+      ["Colored text", "<span style=\"color: #d93025\">text</span>"],
+      ["Text background", "<span style=\"background-color: #f9ab00\">text</span>"],
+      ["Paragraph background", "<div style=\"background-color: #e8f0fe\">\n\ntext\n\n</div>"], ["Table", "| A | B |\n| - | - |\n| 1 | 2 |"], ["Line break", "end a line with \\"],
       ["Inline equation", "$e^{i\\pi} + 1 = 0$"], ["Display equation", "$$\n\\int_0^1 x^2\\,dx = \\tfrac13\n$$"],
     ];
     const html = '<p>While typing in rich text mode, the markers for headings, lists, quotes, code blocks, horizontal lines and inline styles convert automatically.</p><table class="shortcuts">' +
@@ -2749,6 +2765,200 @@ ${rendered.css}`;
   }
 
   /* ================================================================== */
+  /* Text color, text background and paragraph background                */
+  /* ================================================================== */
+  // Markdown has none of these: text color and background are saved as
+  // <span style="color: ...; background-color: ...">, paragraph backgrounds as
+  // <div style="background-color: ..."> around the blocks (see markdown.js).
+  const TEXT_COLORS = [
+    ["Black", "#000000"], ["Dark gray", "#444444"], ["Gray", "#888888"], ["Red", "#d93025"], ["Orange", "#e8710a"],
+    ["Yellow", "#f9ab00"], ["Green", "#188038"], ["Teal", "#12857a"], ["Blue", "#1a73e8"], ["Dark blue", "#174ea6"],
+    ["Purple", "#8430ce"], ["Pink", "#d01884"], ["Brown", "#8d5524"],
+  ];
+  const COLOR_MARK = "#010203"; // applied, then removed, to take a color off a selection
+  // the three kinds of color: command prefix, menu and dialog titles, and the CSS property
+  const COLOR_KINDS = {
+    text: { prefix: "color", title: "Text color", prop: "color" },
+    highlight: { prefix: "hl", title: "Text background", prop: "background-color" },
+    paragraph: { prefix: "pbg", title: "Paragraph background", prop: "background-color" },
+  };
+
+  function colorCommand(kind, hex) {
+    return { run: () => applyColor(kind, hex), enabled: () => state.mode !== "source", checked: () => currentColor(kind) === hex };
+  }
+  Object.keys(COLOR_KINDS).forEach((kind) => {
+    const k = COLOR_KINDS[kind];
+    TEXT_COLORS.forEach(([, hex]) => { CMD_EXTRA[k.prefix + "-" + hex.slice(1)] = colorCommand(kind, hex); });
+    CMD_EXTRA[k.prefix + "-default"] = { run: () => removeColor(kind), enabled: () => state.mode !== "source", checked: () => currentColor(kind) === "" };
+    CMD_EXTRA[k.prefix + "-custom"] = { run: () => customColorDialog(kind), enabled: () => state.mode !== "source" };
+  });
+
+  function colorMenuItems(kind) {
+    const k = COLOR_KINDS[kind];
+    const items = [{ id: k.prefix + "-default", label: kind === "text" ? "Default" : "None", swatch: "default", radio: true }, SEP];
+    TEXT_COLORS.forEach(([name, hex]) => items.push({ id: k.prefix + "-" + hex.slice(1), label: name, swatch: hex, radio: true }));
+    const recent = (state.customColors || []).filter((c) => !TEXT_COLORS.some(([, h]) => h === c));
+    if (recent.length) {
+      items.push(SEP);
+      recent.slice(0, 6).forEach((hex) => {
+        const id = k.prefix + "-" + hex.slice(1);
+        if (!CMD[id]) CMD[id] = colorCommand(kind, hex);
+        items.push({ id, label: hex, swatch: hex, radio: true });
+      });
+    }
+    items.push(SEP, { id: k.prefix + "-custom", label: "Custom color…" });
+    return items;
+  }
+
+  // inline elements that carry a text color or a text background
+  const COLORED = { text: "font[color], span[style*=color]", highlight: "span[style*=background], font[style*=background]" };
+
+  function colorValue(el, kind) {
+    const v = kind === "text" ? (el.style.color || el.getAttribute("color")) : el.style.backgroundColor;
+    const c = MD.hexColor(v || "");
+    return c === COLOR_MARK ? "" : c;
+  }
+
+  // color at the selection: "#rrggbb", a name, "" for none, or null when it does not apply
+  function currentColor(kind) {
+    if (state.mode === "source") return null;
+    const r = selRange() || savedRange;
+    if (!r) return null;
+    if (kind === "paragraph") {
+      const top = topBlock(r.startContainer);
+      return top && ALIGNABLE_BLOCK.test(top.nodeName) ? MD.hexColor(top.style.backgroundColor || "") : "";
+    }
+    let el = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
+    while (el && el !== editor) {
+      if (el.matches && el.matches(COLORED[kind]) && colorValue(el, kind)) return colorValue(el, kind);
+      el = el.parentElement;
+    }
+    return "";
+  }
+  function currentTextColor() { return currentColor("text"); }
+
+  function applyColor(kind, hex) {
+    if (!ensureRich()) return;
+    restoreStash();
+    beginEdit();
+    const r = selRange();
+    if (!r) return;
+    if (kind === "paragraph") {
+      if (closestEl(r.startContainer, "td,th")) { toast("Table cells cannot have a background in Markdown tables."); return; }
+      const blocks = selectedTopBlocks(r).filter((b) => ALIGNABLE_BLOCK.test(b.nodeName));
+      if (!blocks.length) { toast("Code blocks, tables, lines and display equations keep their own background."); return; }
+      blocks.forEach((b) => { b.style.backgroundColor = hex; });
+      endEdit();
+      return;
+    }
+    if (closestEl(r.startContainer, "pre") || (r.collapsed && closestEl(r.startContainer, "code"))) { toast("Code keeps its own colors."); return; }
+    document.execCommand("styleWithCSS", false, false);
+    document.execCommand(kind === "text" ? "foreColor" : "hiliteColor", false, hex);
+    endEdit();
+  }
+  function applyTextColor(hex) { applyColor("text", hex); }
+
+  function removeColor(kind) {
+    if (!ensureRich()) return;
+    restoreStash();
+    beginEdit();
+    const r = selRange();
+    if (!r) return;
+    if (kind === "paragraph") {
+      selectedTopBlocks(r).forEach((b) => {
+        if (!b.style) return;
+        b.style.backgroundColor = "";
+        if (!b.getAttribute("style")) b.removeAttribute("style");
+      });
+      endEdit();
+      return;
+    }
+    if (r.collapsed) {
+      // caret only: take the color off the whole colored run around it
+      let el = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
+      while (el && el !== editor && !(el.matches && el.matches(COLORED[kind]) && colorValue(el, kind))) el = el.parentElement;
+      if (el && el !== editor) stripColor(el, kind);
+      endEdit();
+      return;
+    }
+    document.execCommand(kind === "text" ? "foreColor" : "hiliteColor", false, COLOR_MARK); // the browser splits runs around the selection
+    $$(COLORED[kind], editor).forEach((el) => {
+      const v = kind === "text" ? (el.style.color || el.getAttribute("color")) : el.style.backgroundColor;
+      if (MD.hexColor(v || "") === COLOR_MARK) stripColor(el, kind);
+    });
+    endEdit();
+  }
+  function removeTextColor() { removeColor("text"); }
+
+  function stripColor(el, kind) {
+    if (kind === "text") { el.removeAttribute("color"); el.style.color = ""; }
+    else el.style.backgroundColor = "";
+    if (!el.getAttribute("style")) el.removeAttribute("style");
+    if ((el.nodeName === "FONT" || el.nodeName === "SPAN") && !el.attributes.length) unwrap(el);
+  }
+
+  function customColorDialog(kind) {
+    kind = COLOR_KINDS[kind] ? kind : "text";
+    if (!ensureRich()) return;
+    stashSelection();
+    const cur = currentColor(kind);
+    const start = cur && /^#/.test(cur) ? cur : (state.lastCustomColor || "#1a73e8");
+    // palette: a row of grays, then ten hues from light to dark
+    const hues = [0, 25, 45, 60, 120, 170, 200, 220, 270, 320];
+    const rows = [["#000000", "#333333", "#555555", "#777777", "#999999", "#bbbbbb", "#d0d0d0", "#e2e2e2", "#f0f0f0", "#ffffff"]];
+    [88, 76, 62, 50, 38, 26].forEach((l) => rows.push(hues.map((h) => hslHex(h, h === 60 ? 90 : 72, l))));
+    const recent = state.customColors || [];
+    const cell = (c) => `<button type="button" class="cc-cell" data-color="${c}" title="${c}" style="background:${c}"></button>`;
+    openDialog({
+      title: COLOR_KINDS[kind].title,
+      body: `
+        <div class="cc-grid">${rows.map((row) => row.map(cell).join("")).join("")}</div>
+        ${recent.length ? `<div class="field-label">Recent custom colors</div><div class="cc-recent">${recent.map(cell).join("")}</div>` : ""}
+        <div class="cc-pick">
+          <label class="field">Color<input type="color" name="picker" value="${esc(start)}"></label>
+          <label class="field">Hex<input name="hex" value="${esc(start)}" maxlength="7" spellcheck="false" class="mono"></label>
+          <div class="cc-preview">Sample <b>text</b> ${kind === "text" ? "in this color" : "on this background"}</div>
+        </div>`,
+      buttons: [{ label: "Cancel", value: null }, { label: "Apply", value: "ok", cls: "primary", submit: true }],
+      focus: "hex",
+      validate: (form) => {
+        if (!MD.hexColor(form.querySelector('[name="hex"]').value)) { toast("Enter a color as #rrggbb.", true); return false; }
+        return true;
+      },
+      onOpen: (form) => {
+        const hex = form.querySelector('[name="hex"]'), picker = form.querySelector('[name="picker"]'), preview = form.querySelector(".cc-preview");
+        const set = (c, from) => {
+          const h = MD.hexColor(c);
+          if (!h) return;
+          if (from !== "hex") hex.value = h;
+          if (from !== "picker" && /^#[0-9a-f]{6}$/.test(h)) picker.value = h;
+          if (kind === "text") preview.style.color = h; else preview.style.backgroundColor = h;
+          form.querySelectorAll(".cc-cell").forEach((b) => b.classList.toggle("on", b.dataset.color === h));
+        };
+        set(start);
+        picker.addEventListener("input", () => set(picker.value, "picker"));
+        hex.addEventListener("input", () => set(hex.value.startsWith("#") ? hex.value : "#" + hex.value, "hex"));
+        form.addEventListener("click", (e) => { const b = e.target.closest(".cc-cell"); if (b) set(b.dataset.color); });
+        form.addEventListener("dblclick", (e) => { if (e.target.closest(".cc-cell")) form.requestSubmit(); });
+      },
+    }).then((res) => {
+      if (!res) { restoreStash(); return; }
+      const h = MD.hexColor(res.fields.hex.startsWith("#") ? res.fields.hex : "#" + res.fields.hex);
+      state.lastCustomColor = h;
+      state.customColors = [h].concat((state.customColors || []).filter((c) => c !== h)).slice(0, 10);
+      savePrefs();
+      applyColor(kind, h);
+    });
+  }
+
+  function hslHex(h, sPct, lPct) {
+    const s2 = sPct / 100, l2 = lPct / 100;
+    const k = (n) => (n + h / 30) % 12, a = s2 * Math.min(l2, 1 - l2);
+    const f = (n) => l2 - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+    return "#" + [f(0), f(8), f(4)].map((v) => ("0" + Math.round(v * 255).toString(16)).slice(-2)).join("");
+  }
+
+  /* ================================================================== */
   /* Command table                                                       */
   /* ================================================================== */
   const inTable = () => state.mode !== "source" && !!currentCellFromStash();
@@ -2858,6 +3068,8 @@ ${rendered.css}`;
     "cheatsheet": { run: showCheatSheet },
     "about": { run: showAbout },
   };
+
+  Object.assign(CMD, CMD_EXTRA);
 
   function qs(cmd) { try { return rich() && document.queryCommandState(cmd); } catch (e) { return false; } }
   function inSel(selector) {
@@ -2981,6 +3193,9 @@ ${rendered.css}`;
         { id: "superscript", label: "Superscript" },
         { id: "subscript", label: "Subscript" },
       ] },
+      { label: "Text color", sub: () => colorMenuItems("text") },
+      { label: "Text background", sub: () => colorMenuItems("highlight") },
+      { label: "Paragraph background", sub: () => colorMenuItems("paragraph") },
       SEP,
       { label: "Paragraph styles", sub: [
         { id: "p", label: "Normal text", key: "Mod+Alt+0", radio: true },
@@ -3092,6 +3307,12 @@ ${rendered.css}`;
         (it.key && !it.hideKey ? `<span class="key">${esc(keyLabel(it.key))}</span>` : "") +
         (it.sub ? '<span class="arrow">▸</span>' : "");
       row.querySelector(".label").textContent = it.label;
+      if (it.swatch) {
+        const sw = document.createElement("span");
+        sw.className = "swatch" + (it.swatch === "default" ? " swatch-default" : "");
+        if (it.swatch !== "default") sw.style.background = it.swatch;
+        row.querySelector(".label").prepend(sw);
+      }
       if (it.hint) row.title = it.hint;
       row.__item = it;
       row.addEventListener("mouseenter", () => { activateRow(el, row); if (it.sub) openSub(row, it); else closeSub(el); });

@@ -55,6 +55,16 @@ unreleased (`version = "0.0.0"`).
   wraps `<div align>` (and one-line `<p|hN align>`) in
   `<div data-align style>`, which `normalizeEditor` unwraps onto the blocks;
   `serializeBlocks` groups equal alignments back into `<div align>`.
+- **Colors** (`COLOR_KINDS` in `app.js`: text, highlight, paragraph): text
+  color uses `execCommand("foreColor")` (`<font color>`), text background
+  `execCommand("hiliteColor")` (`<span style="background-color">`), paragraph
+  background `style.backgroundColor` on top-level blocks. `removeColor`
+  applies the marker color `#010203`, which the browser splits around the
+  selection, then strips it. `markdown.js` reads/writes
+  `<span style="color; background-color">` (`colorStyle`, `hexColor` keep
+  only plain colors) and `<div align style="background-color">` (`divAttrs`,
+  grouped with alignment in `serializeBlocks`). Paste drops black text and
+  white backgrounds.
 - **Tab lifecycle**: pages report `hello`/`ping`/`bye`/`freeze` to
   `/api/tab`; `lifecycle.TabMonitor` asks (dialog + terminal) whether to stop
   after the last tab closes; `--on-close` selects ask/stop/keep.

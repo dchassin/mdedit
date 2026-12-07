@@ -10,6 +10,8 @@
 
 - [x] Paragraph alignment (left, center, right, justified) saved as `<div align>` (see `mdedit/static/app.js`)
 
+- [x] Text color, text background and paragraph background: common colors, none and a custom color dialog, saved as `<span style>` and `<div style>` (see `mdedit/static/app.js`)
+
 - [ ] Resolve `\eqref` to equations later in the document (now `(???)`)
 
 - [ ] Paste and drop image files (save them next to the document and insert a relative link)
