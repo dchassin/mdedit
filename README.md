@@ -1,0 +1,228 @@
+[![Validation](https://github.com/dchassin/mdedit/actions/workflows/validate.yaml/badge.svg)](https://github.com/dchassin/mdedit/actions/workflows/validate.yaml)
+
+# mdedit
+
+A WYSIWYG editor for Markdown files. You edit formatted text, with the menus
+and toolbar of a word processor (File, Edit, View, Insert, Format, Table, Help),
+and mdedit saves plain Markdown. Files can be on your computer or in a GitHub
+repository; saving to GitHub makes a commit with a summary and description.
+
+mdedit is a small Python program with no dependencies outside the standard
+library. It runs a local server on your computer and opens the editor in your
+web browser.
+
+# Documentation
+
+This README is the user guide. `python3 -m pydoc mdedit` (or `make docs`)
+shows the package documentation, including what the editor promises and what
+it does not.
+
+# Installation
+
+Install using `pip` (Python 3.9 or newer):
+
+    pip install git+https://github.com/dchassin/mdedit
+
+# Usage
+
+```bash
+mdedit                 # start with an empty document
+mdedit notes.md        # open a file (it is created on first save if missing)
+mdedit https://github.com/owner/repo/blob/main/docs/guide.md   # open a file on GitHub
+mdedit ~/docs          # start with ~/docs as the folder for Open and Save
+python -m mdedit       # same as `mdedit`
+```
+
+Options:
+
+| Option            | Meaning                                         |
+| ----------------- | ----------------------------------------------- |
+| `-p`, `--port N`  | Listen on port N (by default any free port)     |
+| `--no-browser`    | Print the URL instead of opening a browser      |
+| `--on-close MODE` | When the last tab closes: `ask` (default), `stop` or `keep` |
+| `-d`, `--debug`   | Log requests and show tracebacks on errors      |
+| `-w`, `--warning` | Show Python warnings                            |
+| `-V`, `--version` | Show the version                                |
+
+Stop the program with **File > Quit mdedit**, or press Ctrl+C in the terminal.
+Quit also closes the editor tabs of that session (it asks first if one of them
+has unsaved changes). A browser lets a page close only a tab that mdedit opened
+and that has no other pages in its history; otherwise the tab shows that
+mdedit has stopped.
+
+### Closing the browser tab
+
+When you close the last mdedit tab, mdedit asks whether to stop the server.
+Browsers do not let a closing page ask questions of its own, so the question
+comes from the mdedit program:
+
+- a desktop dialog with **Stop server** and **Keep running** (macOS dialog,
+  Windows message box, or zenity, kdialog or Tk on Linux), and
+- at the same time, `Stop the server? [Y/n]` in the terminal where mdedit runs.
+
+Answer either one. Reloading the page does not count as closing it, closing one
+of several tabs asks nothing, and if you open an mdedit tab again while the
+question is showing, the question goes away and the server keeps running.
+
+To skip the question, start mdedit with `--on-close stop` (stop automatically)
+or `--on-close keep` (keep running), or set the `MDEDIT_ON_CLOSE` environment
+variable to `ask`, `stop` or `keep`. Set `MDEDIT_NO_DIALOG=1` to ask only in
+the terminal.
+
+## Features
+
+- **Menus**: File, Edit, View, Insert, Format, Table and Help, with submenus,
+  keyboard shortcuts, check marks and keyboard navigation (Alt+letter, arrow keys).
+- **Toolbar**: new, open, save, undo, redo, paragraph style, bold, italic,
+  underline, strikethrough, inline code, link, image, table, horizontal line,
+  lists, task list, block quote, code block, indent, clear formatting,
+  find and replace, and view modes.
+- **Three views**: Rich text, Markdown source, and a split view that keeps
+  both sides in sync as you type.
+- **Markdown shortcuts while typing**: `# ` makes a heading, `- ` a bulleted
+  list, `1. ` a numbered list, `[ ] ` a task, `> ` a quote, ```` ``` ```` + Enter
+  a code block and `---` + Enter a horizontal line. `**bold**`, `*italic*`,
+  `` `code` `` and `~~strike~~` convert when you type the closing marker.
+- **Tables**: insert with a size picker; add or delete rows and columns, set
+  column alignment, and move between cells with Tab.
+- **Files**: built-in file browser for Open, Save as and image selection,
+  recent files list, reload from disk, and a warning before you overwrite a
+  file that another program changed.
+- **Export**: standalone HTML file, download a copy, copy as Markdown or HTML,
+  and print (prints only the document).
+- **Find and replace** with match case and whole word options.
+- **Other**: outline sidebar, dark theme, wide page, zoom, full screen, word
+  and character count, unsaved-changes prompts, and a Markdown cheat sheet.
+
+Images with relative paths, such as `![](img/chart.png)`, are shown relative to
+the document's folder.
+
+## GitHub repositories
+
+mdedit opens and saves Markdown files in GitHub repositories directly, without
+cloning them.
+
+- **File > Open from GitHub…** (Ctrl+Alt+O): enter `owner/repo` or paste any
+  GitHub URL, pick a branch, and browse the repository's folders. Your own
+  repositories are suggested as you type.
+- **Save** (Ctrl+S) on a file from GitHub opens a commit dialog. It shows the
+  file path, repository and branch, and asks for a **summary** (required) and
+  a **description**. The commit message is built as:
+
+  ```
+  <summary>
+
+  <description>
+
+  File: <path/to/file.md>
+  ```
+
+  A preview of the message is shown before you commit. You can commit directly
+  to the branch, or have mdedit create a new branch for the commit; the status
+  bar then links to the commit and to a new pull request.
+- **File > Save to GitHub…** (Ctrl+Alt+S) commits the current document,
+  including a new or local one, to any repository, branch and folder you choose.
+- If someone else changed the file on GitHub after you opened it, mdedit asks
+  before replacing their version.
+- Relative images and links work: images are loaded from the same repository
+  and branch, Ctrl+click on a link to another `.md` file opens it from GitHub,
+  and Insert > Image > Browse lists the repository's images.
+- **File > Reload** gets the latest version from GitHub, and **Open recent**
+  lists GitHub files next to local ones.
+
+### Signing in
+
+Public repositories open without signing in. Private repositories and saving
+need a GitHub token. mdedit uses the first of these that it finds:
+
+1. a token entered in **File > GitHub > GitHub account…** (optionally
+   remembered in `~/.config/mdedit/github_token`, readable only by you);
+2. the `GITHUB_TOKEN` or `GH_TOKEN` environment variable;
+3. the sign-in of the GitHub CLI (`gh auth token`), if `gh` is installed.
+
+Use a fine-grained token with **Contents: Read and write** permission for the
+repositories you edit, or a classic token with the `repo` scope. The token is
+kept in the mdedit program on your computer and is never sent to the browser
+page.
+
+For GitHub Enterprise Server, set `GITHUB_API_URL`, for example
+`GITHUB_API_URL=https://github.example.com/api/v3 mdedit`.
+
+## Supported Markdown
+
+CommonMark basics plus GitHub extensions:
+
+headings (ATX and setext), paragraphs, **bold**, *italic*, ~~strikethrough~~,
+`inline code`, links (inline, reference and `<autolinks>`), images, block
+quotes, nested bulleted, numbered and task lists, fenced and indented code
+blocks with a language label, horizontal lines, tables with column alignment,
+hard line breaks, and the inline HTML tags `<u>`, `<sub>`, `<sup>`, `<mark>`,
+`<kbd>` and `<br>`.
+
+mdedit writes Markdown in one consistent style. When you save a file that was
+written in a different style, it can change in ways that do not change what
+the document looks like: `*` bullets become `-`, reference links become inline
+links, and table columns are padded. Raw HTML blocks other than the tags listed
+above are shown as text.
+
+## Security
+
+The server listens on `127.0.0.1` only. Each session gets a random access
+token, which is part of the URL that mdedit opens, and is then kept in a
+browser cookie that other websites cannot use. Requests from other origins
+and other host names are refused.
+
+## Keyboard shortcuts
+
+On macOS, use Cmd in place of Ctrl.
+
+| Action | Shortcut |
+| --- | --- |
+| New / Open / Save / Save as | Ctrl+Alt+N / Ctrl+O / Ctrl+S / Ctrl+Shift+S |
+| Open from GitHub / Save to GitHub | Ctrl+Alt+O / Ctrl+Alt+S |
+| Undo / Redo | Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) |
+| Bold / Italic / Underline / Strikethrough | Ctrl+B / Ctrl+I / Ctrl+U / Ctrl+Shift+X |
+| Inline code / Link | Ctrl+E / Ctrl+K |
+| Normal text / Heading 1 to 6 | Ctrl+Alt+0 / Ctrl+Alt+1 to 6 |
+| Numbered / bulleted / task list | Ctrl+Shift+7 / 8 / 9 |
+| Block quote / Code block | Ctrl+Shift+B / Ctrl+Alt+C |
+| Find / Replace / Next / Previous | Ctrl+F / Ctrl+H / F3 / Shift+F3 |
+| Markdown source / Split view / Outline | Ctrl+/ / Ctrl+\ / Ctrl+Shift+O |
+| Leave a code block, quote or table | Ctrl+Enter |
+
+Help > Keyboard shortcuts lists all shortcuts.
+
+# Maintenance
+
+## Run tests
+
+    pip install -e . pytest
+    pytest
+
+The Markdown engine tests need `node`, and its round-trip tests also need the
+`jsdom` package; the browser smoke test needs `playwright`. Tests that cannot
+run are skipped. See [`mdedit/_test/README.md`](mdedit/_test/README.md).
+
+## Test coverage
+
+    pip install pytest-cov
+    pytest --cov --cov-report=html   # report in htmlcov/
+
+CI measures coverage on every push and pull request to `main` (job summary
+and `coverage-report` artifact of the Validation workflow).
+
+## Update docs
+
+    make docs   # pdoc output in docs/ (not committed)
+
+## Code layout
+
+The editor is plain HTML, CSS and JavaScript in `mdedit/static/`:
+`markdown.js` converts between Markdown and HTML, and `app.js` contains the
+editor. `mdedit/server.py` is the local server, `mdedit/github.py` the GitHub
+REST API client and `mdedit/lifecycle.py` tracks open tabs. See
+[`MANIFEST.md`](MANIFEST.md) for every file.
+
+# License
+
+MIT, see [`LICENSE`](LICENSE).

@@ -1,0 +1,70 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["mdedit"]
+
+[tool.setuptools.package-data]
+# every file the package reads at run time
+mdedit = ["*.py", "static/*.html", "static/*.css", "static/*.js"]
+
+[tool.setuptools.dynamic]
+dependencies = {file=["requirements.txt"]}
+
+[project]
+name = "mdedit"
+version = "0.0.0" # 0.0.0 = unreleased
+description = "WYSIWYG Markdown editor with word-processor menus for local files and GitHub repositories"
+authors = [
+    {name = "David P. Chassin", email = "dchassin@eudoxys.com"},
+    ]
+maintainers = [
+    {name = "David P. Chassin", email = "dchassin@eudoxys.com"},
+    ]
+readme = "README.md"
+requires-python = ">=3.9" # CI tests 3.9, 3.12 and 3.13
+keywords = ["markdown", "editor", "wysiwyg", "gfm", "github"]
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Web Environment",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Text Editors",
+    "Topic :: Text Processing :: Markup :: Markdown",
+    ]
+dynamic = ["dependencies"]
+
+[project.urls]
+Homepage = "https://github.com/dchassin/mdedit"
+Documentation = "https://github.com/dchassin/mdedit#readme"
+Repository = "https://github.com/dchassin/mdedit.git"
+Issues = "https://github.com/dchassin/mdedit/issues"
+
+[project.scripts]
+mdedit = "mdedit.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["mdedit/_test"]
+markers = [
+    "browser: drives the editor page in a headless browser (needs playwright and chromium)",
+    ]
+
+# Test coverage (CI runs `pytest --cov`; needs pytest-cov)
+[tool.coverage.run]
+source_pkgs = ["mdedit"]
+omit = ["*/mdedit/_test/*"]
+branch = true
+relative_files = true
+
+[tool.coverage.paths]
+# CI installs non-editable: report site-packages files as the source tree
+source = ["mdedit/","*/site-packages/mdedit/"]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+precision = 1
