@@ -39,7 +39,8 @@ Description
 browser. The editor shows formatted text with the menus (File, Edit, View,
 Insert, Format, Table, Help) and toolbar of a word processor, and saves plain
 Markdown, either to a file on the computer or as a commit to a GitHub
-repository.
+repository. TeX equations (amsmath and amssymb) are typeset with MathJax and
+edited in a popup window with symbol palettes and a live preview.
 
 Given a Markdown document, the editor is expected to satisfy:
 
@@ -62,6 +63,12 @@ Given a Markdown document, the editor is expected to satisfy:
      last tab closes, the server asks (desktop dialog and terminal) whether to
      stop, unless `--on-close` says otherwise.
 
+  6. **Equations.** `$tex$`, `$$tex$$` and ```` ```math ```` blocks keep their
+     TeX source exactly (apart from surrounding spaces); a `$` in text that
+     could start an equation is saved as `\\$`. Equations are numbered as in
+     amsmath, and every palette entry of the equation editor typesets without
+     error.
+
 What is not promised
 --------------------
 
@@ -80,12 +87,16 @@ What is not promised
   - The desktop dialogs (macOS, Windows, zenity, kdialog, Tk) are tested only
     through stand-ins in CI.
 
+  - `\\eqref` and `\\ref` to an equation later in the document show `(???)`;
+    `\\intertext` is not available (MathJax 3 limits).
+
 ```mermaid
 flowchart LR
     browser[Browser tab<br/>app.js + markdown.js] -- JSON API --> server[mdedit.server]
     server -- files --> disk[(Local files)]
     server -- REST API --> github[(GitHub)]
     browser -- tab events --> lifecycle[mdedit.lifecycle]
+    browser -- TeX --> mathjax[static/mathjax<br/>MathJax 3, SVG]
     lifecycle -- stop? --> server
 ```
 """

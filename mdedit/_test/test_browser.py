@@ -67,3 +67,82 @@ def test_type_format_and_save(editor, browser, tmp_path):
     assert page.is_visible('.menu-item:has-text("Strikethrough")')
     page.keyboard.press("Escape")
     assert not errors
+
+
+def test_insert_and_edit_equations(editor, browser, tmp_path):
+    doc = tmp_path / "eq.md"
+    doc.write_text("Prices $1.00 and $2.00.\n\n$$\n\\begin{align} a &= b \\label{x} \\end{align}\n$$\n", encoding="utf-8")
+    c = editor(path=doc)
+    errors = []
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(c.url)
+    page.wait_for_selector("#editor .math-display[data-rendered] svg")
+    # a new inline equation from the menu, built with the palette
+    page.click("#editor p")
+    page.keyboard.press("End")
+    page.click('.menu-title:has-text("Insert")')
+    page.click('.menu-item:has-text("Inline equation")')
+    page.wait_for_selector(".eq-window")
+    page.click('.eq-tab:has-text("Templates")')
+    page.click('.eq-sym[title="\\\\sqrt{□}"]')
+    page.keyboard.type("x")
+    page.wait_for_selector(".eq-preview svg")
+    assert page.input_value(".eq-tex") == "\\sqrt{x}"
+    page.click(".eq-ok")
+    page.wait_for_selector("#editor p .math[data-rendered] svg")
+    # typing $...$ makes an inline equation too
+    page.keyboard.type(" and $y_1$ end")
+    page.keyboard.press("Control+s")
+    wait_for_title(page, lambda t: not t.startswith("•"))
+    assert doc.read_text(encoding="utf-8").startswith("Prices \\$1.00 and \\$2.00.$\\sqrt{x}$ and $y_1$ end\n")
+    # double-click edits; switching to display puts it on its own line
+    page.dblclick("#editor p .math >> nth=0")
+    page.wait_for_selector(".eq-window")
+    assert page.input_value(".eq-tex") == "\\sqrt{x}"
+    page.fill(".eq-tex", "\\sqrt{x^2+1}")
+    page.check('input[name="eq-mode"][value="display"]')
+    page.click(".eq-ok")
+    page.keyboard.press("Control+s")
+    wait_for_title(page, lambda t: not t.startswith("•"))
+    text = doc.read_text(encoding="utf-8")
+    assert "$$\n\\sqrt{x^2+1}\n$$" in text and "\\begin{align} a &= b \\label{x} \\end{align}" in text
+    # an error is reported in the popup
+    page.dblclick("#editor .math-display >> nth=0")
+    page.fill(".eq-tex", "\\frac{1}{")
+    end = time.time() + 5
+    while not page.inner_text(".eq-error") and time.time() < end:
+        page.wait_for_timeout(50)
+    assert "TeX error" in page.inner_text(".eq-error")
+    page.keyboard.press("Escape")
+    assert not page.is_visible(".eq-window")
+    assert not errors
+
+
+def test_selection_highlights_equations(editor, browser, tmp_path):
+    """Equations inside a text selection are marked (browsers do not paint the selection on them)"""
+    doc = tmp_path / "sel.md"
+    doc.write_text("Before $e^{i\\pi}$ and $x^2$ after.\n\n$$\n\\int_0^1 f\n$$\n\nLast $\\alpha$ line.\n", encoding="utf-8")
+    c = editor(path=doc)
+    page = browser.new_page(viewport={"width": 1000, "height": 600})
+    page.goto(c.url)
+    page.wait_for_selector("#editor .math-display[data-rendered] svg")
+    marked = "[...document.querySelectorAll('#editor [data-tex]')].map(m => m.classList.contains('in-selection'))"
+    assert page.evaluate(marked) == [False, False, False, False]
+    first = page.locator("#editor p").first.bounding_box()
+    last = page.locator("#editor p").last.bounding_box()
+    page.mouse.move(first["x"] + 2, first["y"] + first["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(last["x"] + 4, last["y"] + last["height"] / 2, steps=8)
+    page.mouse.up()
+    page.wait_for_timeout(100)
+    assert page.evaluate(marked) == [True, True, True, False]  # the last equation is outside the selection
+    color = page.evaluate("getComputedStyle(document.querySelector('#editor .math-display')).backgroundColor")
+    assert color not in ("rgba(0, 0, 0, 0)", "transparent")
+    # selecting is not an edit: nothing to undo, and the marks never reach the saved file
+    page.click('.menu-title:has-text("Edit")')
+    assert "disabled" in page.get_attribute('.menu-item:has-text("Undo")', "class")
+    page.keyboard.press("Escape")
+    page.mouse.click(last["x"] + last["width"] - 2, last["y"] + last["height"] / 2)
+    page.wait_for_timeout(100)
+    assert page.evaluate(marked) == [False, False, False, False]
