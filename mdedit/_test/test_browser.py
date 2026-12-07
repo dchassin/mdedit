@@ -206,9 +206,9 @@ def select_text(page, p_index, start, end):
     }""", [p_index, start, end])
 
 
-def color_menu(page, label):
+def color_menu(page, label, submenu="Text color"):
     page.click('.menu-title:has-text("Format")')
-    page.hover('.menu-item:has-text("Text color")')
+    page.hover(f'.menu > .menu-item:has(.label:text-is("{submenu}"))')
     page.click(f'.menu .menu-item:has(.label:text-is("{label}"))')
 
 
@@ -261,4 +261,53 @@ def test_text_color(editor, browser, tmp_path):
     page.hover('.menu-item:has-text("Text color")')
     assert page.is_visible('.menu .menu-item:has(.label:text-is("#7b1fa2"))')
     page.keyboard.press("Escape")
+    assert not errors
+
+
+def test_text_and_paragraph_backgrounds(editor, browser, tmp_path):
+    """Format > Text background and Paragraph background: same palette; saved as span and div styles"""
+    doc = tmp_path / "bg.md"
+    doc.write_text("Alpha beta gamma delta.\n\nSecond.\n\nThird.\n\n<div align=\"center\" style=\"background-color: #fce8e6\">\n\nPink.\n\n</div>\n",
+                   encoding="utf-8")
+    c = editor(path=doc)
+    errors = []
+    page = browser.new_page(viewport={"width": 1200, "height": 860})
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(c.url)
+    page.wait_for_selector("#editor p")
+    page.evaluate("document.querySelector('#editor').focus()")
+    assert page.evaluate("document.querySelectorAll('#editor p')[3].getAttribute('style')") == "text-align: center; background-color: rgb(252, 232, 230);"
+    select_text(page, 0, 0, 16)
+    color_menu(page, "Yellow", "Text background")
+    select_text(page, 0, 6, 10)
+    color_menu(page, "None", "Text background")
+    page.click("#editor p >> nth=1")
+    color_menu(page, "Teal", "Paragraph background")
+    page.click("#editor p >> nth=2")
+    color_menu(page, "Custom color…", "Paragraph background")
+    page.wait_for_selector(".cc-grid")
+    assert page.inner_text(".modal h2") == "Paragraph background"
+    page.fill('.modal [name="hex"]', "#e8f0fe")
+    page.click(".modal .btn.primary")
+    # the same palette in all three menus, with the color at the cursor marked
+    page.click("#editor p >> nth=1")
+    page.click('.menu-title:has-text("Format")')
+    page.hover('.menu > .menu-item:has(.label:text-is("Paragraph background"))')
+    labels = page.evaluate("[...document.querySelectorAll('.menu')].pop().innerText")
+    for name in ("None", "Black", "Red", "Teal", "Brown", "#e8f0fe", "Custom color…"):
+        assert name in labels
+    checked = page.evaluate("[...document.querySelectorAll('.menu .menu-item')].filter(r => r.querySelector('.check') && r.querySelector('.check').textContent).map(r => r.textContent.trim())")
+    assert checked == ["●Teal"]
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    # None removes a paragraph background
+    page.click("#editor p >> nth=3")
+    color_menu(page, "None", "Paragraph background")
+    page.keyboard.press("Control+s")
+    wait_for_title(page, lambda t: not t.startswith("•"))
+    assert doc.read_text(encoding="utf-8") == (
+        '<span style="background-color: #f9ab00">Alpha </span>beta<span style="background-color: #f9ab00"> gamma</span> delta.\n\n'
+        '<div style="background-color: #12857a">\n\nSecond.\n\n</div>\n\n'
+        '<div style="background-color: #e8f0fe">\n\nThird.\n\n</div>\n\n'
+        '<div align="center">\n\nPink.\n\n</div>\n')
     assert not errors

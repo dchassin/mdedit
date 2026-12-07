@@ -456,3 +456,14 @@ body.mode-source #source { padding: 40px max(40px, calc((100% - 860px) / 2)); }
 .modal .cc-pick label.field input[type="color"] { width: 64px; height: 38px; padding: 3px; cursor: pointer; }
 .modal .cc-pick label.field input[name="hex"] { width: 120px; }
 .cc-preview { flex: 1; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--page); font-size: 15px; }
+
+/* paragraph backgrounds: a little room around the text */
+.md-body p[style*="background-color"], .md-body h1[style*="background-color"], .md-body h2[style*="background-color"],
+.md-body h3[style*="background-color"], .md-body h4[style*="background-color"], .md-body h5[style*="background-color"],
+.md-body h6[style*="background-color"], .md-body ul[style*="background-color"], .md-body ol[style*="background-color"],
+.md-body blockquote[style*="background-color"] {
+  padding-top: .35em; padding-bottom: .35em; padding-right: .6em; border-radius: 4px;
+}
+.md-body p[style*="background-color"], .md-body h1[style*="background-color"], .md-body h2[style*="background-color"],
+.md-body h3[style*="background-color"], .md-body h4[style*="background-color"], .md-body h5[style*="background-color"],
+.md-body h6[style*="background-color"] { padding-left: .6em; }

@@ -73,8 +73,10 @@ Given a Markdown document, the editor is expected to satisfy:
      `<div align="...">` groups (the HTML GitHub renders) and read back with
      the same alignment.
 
-  8. **Text color.** Colored text is saved as `<span style="color: #rrggbb">`
-     and read back with the same color; style values other than a plain color
+  8. **Colors.** Text color and text background are saved as
+     `<span style="color: #rrggbb; background-color: #rrggbb">`, paragraph
+     backgrounds as `<div style="background-color: #rrggbb">` around the
+     blocks, and read back the same; style values other than plain colors
      are never written.
 
 What is not promised
@@ -89,7 +91,8 @@ What is not promised
 
   - Pasting or dropping image files is not supported (use Insert > Image).
 
-  - GitHub does not display text colors (it strips `style` attributes).
+  - GitHub does not display text colors or backgrounds (it strips `style`
+    attributes).
 
   - Alignment inside list items, and of code blocks, tables, lines and
     display equations, is not kept; one-line `<p align>`/`<h1 align>` forms

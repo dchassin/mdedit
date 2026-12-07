@@ -90,8 +90,9 @@ the terminal.
   `$x^2$` becomes an equation; `$$` + Enter opens the equation editor.
 - **Equations**: TeX math with the amsmath and amssymb commands, edited in a
   popup window with symbol palettes and a live preview (see below).
-- **Text color**: **Format > Text color** with common colors, the default
-  color, and a custom color dialog (see below).
+- **Colors**: **Format > Text color**, **Text background** and **Paragraph
+  background**, each with common colors, none, and a custom color dialog
+  (see below).
 - **Paragraph alignment**: **Format > Align** with Left, Center, Right and
   Justified, also on the toolbar (see below).
 - **Tables**: insert with a size picker; add or delete rows and columns, set
@@ -157,27 +158,43 @@ Limits: a reference to an equation that comes later in the document shows
 saved as `\$`; and `|` inside an equation in a table is saved as `\|`, as
 GitHub tables require.
 
-## Text color
+## Text color and backgrounds
 
-**Format > Text color** colors the selected text: **Default** (no color),
-thirteen common colors (black, grays, red, orange, yellow, green, teal, blues,
-purple, pink, brown), the custom colors you used recently, and **Custom
-color…**, a dialog with a color palette, your system's color picker, a hex
-field and a preview. The menu marks the color of the text at the cursor.
-**Default** takes the color off only the selected part of a colored run.
+Three items in the **Format** menu share one color palette:
 
-Markdown has no color, so colored text is saved as inline HTML:
+- **Text color** colors the selected text.
+- **Text background** highlights the selected text.
+- **Paragraph background** shades the selected paragraphs, headings, lists or
+  quotes.
+
+Each lists **Default**/**None** (no color), thirteen common colors (black,
+grays, red, orange, yellow, green, teal, blues, purple, pink, brown), the
+custom colors you used recently, and **Custom color…**, a dialog with a color
+palette, your system's color picker, a hex field and a preview. The menus
+mark the color at the cursor. **Default**/**None** on part of a colored or
+highlighted run takes the color off only that part.
+
+Markdown has no colors, so mdedit saves them as HTML:
 
 ```
-Some <span style="color: #d93025">red **bold** text</span>.
+Some <span style="color: #d93025">red **bold** text</span> and a
+<span style="background-color: #f9ab00">highlight</span>.
+
+<div style="background-color: #e8f0fe">
+
+A shaded paragraph.
+
+</div>
 ```
 
-mdedit also reads `<font color="...">`, and writes colors as `#rrggbb`.
-Only plain color values are kept (`#rgb`, `#rrggbb`, `rgb(r, g, b)` or a
-color name). When you paste from another program, black text (its default)
-stays plain. **GitHub does not show text colors** (it removes `style`
-attributes), so colored text appears in the normal color there; mdedit, HTML
-export, pandoc and most HTML renderers show it.
+A paragraph that is also aligned gets both attributes
+(`<div align="center" style="background-color: ...">`), and neighbouring
+blocks with the same background share one div. mdedit also reads
+`<font color="...">`, and writes colors as `#rrggbb`. Only plain color values
+are kept (`#rgb`, `#rrggbb`, `rgb(r, g, b)` or a color name). When you paste
+from another program, black text and white backgrounds (its defaults) stay
+plain. **GitHub does not show these colors** (it removes `style`
+attributes); mdedit, HTML export, pandoc and most HTML renderers show them.
 
 ## Paragraph alignment
 
@@ -265,8 +282,9 @@ headings (ATX and setext), paragraphs, **bold**, *italic*, ~~strikethrough~~,
 quotes, nested bulleted, numbered and task lists, fenced and indented code
 blocks with a language label, horizontal lines, tables with column alignment,
 hard line breaks, the inline HTML tags `<u>`, `<sub>`, `<sup>`, `<mark>`,
-`<kbd>` and `<br>`, colored text (`<span style="color: ...">`), TeX math (`$...$`, `$$...$$` and ```` ```math ````
-blocks), and aligned blocks (`<div align="...">`).
+`<kbd>` and `<br>`, colored and highlighted text (`<span style="color: ...;
+background-color: ...">`), TeX math (`$...$`, `$$...$$` and ```` ```math ````
+blocks), and aligned or shaded blocks (`<div align="..." style="background-color: ...">`).
 
 mdedit writes Markdown in one consistent style. When you save a file that was
 written in a different style, it can change in ways that do not change what

@@ -49,6 +49,13 @@ const parseCases = [
   ['<span style="color: url(x)">no</span>', '<p>&lt;span style=&quot;color: url(x)&quot;&gt;no&lt;/span&gt;</p>'],
   ['<span style="color: red; font-size: 40px">no</span>', '<p>&lt;span style=&quot;color: red; font-size: 40px&quot;&gt;no&lt;/span&gt;</p>'],
   ['stray </span> stays', '<p>stray &lt;/span&gt; stays</p>'],
+  // text and paragraph backgrounds
+  ['<span style="background-color: #ff0">hl</span>', '<p><span style="background-color:#ffff00">hl</span></p>'],
+  ['<span style="color: red; background-color: rgb(255, 243, 163)">both</span>', '<p><span style="color:red;background-color:#fff3a3">both</span></p>'],
+  ['<div style="background-color: #e8f0fe">\n\nP\n\n</div>', '<div data-bg="#e8f0fe" style="background-color:#e8f0fe"><p>P</p></div>'],
+  ['<div align="center" style="background-color: #fce8e6">\n\n# T\n\n</div>', '<div data-align="center" data-bg="#fce8e6" style="text-align:center;background-color:#fce8e6"><h1>T</h1></div>'],
+  ['<div style="background-color: #e8f0fe; color: red">\n\nP\n\n</div>', '<p>&lt;div style=&quot;background-color: #e8f0fe; color: red&quot;&gt;</p>\n<p>P</p>\n<p>&lt;/div&gt;</p>'],
+  ['<div style="background-image: url(x)">\n\nP\n\n</div>', '<p>&lt;div style=&quot;background-image: url(x)&quot;&gt;</p>\n<p>P</p>\n<p>&lt;/div&gt;</p>'],
 ];
 const parse = parseCases.map(([md, want]) => ({ md, want, got: MD.parse(md) }));
 
@@ -78,6 +85,7 @@ if (JSDOM) {
     "<div align=\"center\">\n\n# Title\n\nCentered **text**.\n\n</div>\n\nNormal.\n\n<div align=\"justify\">\n\n> quote\n\n- a\n- b\n\n</div>\n",
     "<h1 align=\"center\">Readme</h1>\n\n<p align=\"right\">right</p>\n",
     "Some <span style=\"color: #d93025\">red **bold** text</span>, <span style=\"color: blue\">blue</span>, and \\<span> text.\n",
+    "A <span style=\"background-color: #f9ab00\">highlight <span style=\"color: #1a73e8\">blue</span></span> here.\n\n<div style=\"background-color: #e8f0fe\">\n\nShaded.\n\n> quote\n\n</div>\n\n<div align=\"right\" style=\"background-color: #fce8e6\">\n\nBoth.\n\n</div>\n",
   ];
   roundtrip = docs.map((md) => {
     r.innerHTML = MD.parse(md); const once = MD.serialize(r);
@@ -98,6 +106,10 @@ if (JSDOM) {
     ['<ul><li style="text-align:center">in a list item: not kept</li></ul>', "- in a list item: not kept\n"],
     ['<p><font color="#d93025">red <b>b</b></font> <span style="color: rgb(26, 115, 232);">blue</span> <span style="color: rgba(0,0,0,0)">clear</span></p>',
       '<span style="color: #d93025">red **b**</span> <span style="color: #1a73e8">blue</span> clear\n'],
+    ['<p style="background-color: rgb(232, 240, 254);">x</p><p style="background-color: rgb(232, 240, 254); text-align: center;">y</p><p>z <span style="background-color: rgb(255, 243, 163);">hl</span></p>',
+      '<div style="background-color: #e8f0fe">\n\nx\n\n</div>\n\n<div align="center" style="background-color: #e8f0fe">\n\ny\n\n</div>\n\nz <span style="background-color: #fff3a3">hl</span>\n'],
+    ['<div data-bg="#e8f0fe"><p>a</p><p style="background-color:#fce8e6">b</p></div>',
+      '<div style="background-color: #e8f0fe">\n\na\n\n</div>\n\n<div style="background-color: #fce8e6">\n\nb\n\n</div>\n'],
     ['<div data-align="right"><p>r1</p><p style="text-align:center">c</p></div>',
       '<div align="right">\n\nr1\n\n</div>\n\n<div align="center">\n\nc\n\n</div>\n'],
   ];

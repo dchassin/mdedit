@@ -10,7 +10,7 @@
 
 - [x] Paragraph alignment (left, center, right, justified) saved as `<div align>` (see `mdedit/static/app.js`)
 
-- [x] Text color: common colors, default color and a custom color dialog, saved as `<span style="color">` (see `mdedit/static/app.js`)
+- [x] Text color, text background and paragraph background: common colors, none and a custom color dialog, saved as `<span style>` and `<div style>` (see `mdedit/static/app.js`)
 
 - [ ] Resolve `\eqref` to equations later in the document (now `(???)`)
 
