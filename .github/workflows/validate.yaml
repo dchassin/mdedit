@@ -1,0 +1,91 @@
+name: Validation
+
+# Run only when code, tests, or packaging change
+on:
+  push:
+    branches: [ main ]
+    paths: &paths
+      - "mdedit/**"
+      - "!**/*.md"
+      - "requirements.txt"
+      - "pyproject.toml"
+      - "MANIFEST.md"
+      - ".github/check_manifest.py"
+      - ".github/workflows/validate.yaml"
+  pull_request:
+    branches: [ main ]
+    paths: *paths
+  workflow_dispatch:
+
+# A newer push to the same branch/PR cancels the run in progress
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04 # pinned: ubuntu-latest changes its system Python without notice
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.12", "3.13"] # oldest and newest allowed by requires-python
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ matrix.python-version }}
+        cache: pip
+        cache-dependency-path: requirements.txt
+
+    - name: Setup node (Markdown engine tests)
+      uses: actions/setup-node@v4
+      with:
+        node-version: "20"
+
+    - name: Install packages
+      run: |
+        pip install --upgrade pip
+        pip install . pytest pytest-cov pylint   # non-editable: catches missing package-data
+        npm install --prefix "$RUNNER_TEMP/node" jsdom@24
+        echo "NODE_PATH=$RUNNER_TEMP/node/node_modules" >> "$GITHUB_ENV"
+
+    - name: Check manifest
+      run: python .github/check_manifest.py
+
+    - name: Analyse code
+      run: |
+        cd mdedit
+        pylint --fail-under 0 *.py
+
+    - name: Run tests
+      # coverage settings are in pyproject.toml ([tool.coverage.*]); informational only
+      run: |
+        pytest --durations=10 --cov --cov-report=term --cov-report=xml --cov-report=html
+
+    - name: Coverage summary
+      if: ${{ !cancelled() && matrix.python-version == '3.12' && hashFiles('.coverage') != '' }}
+      run: |
+        echo "## Test coverage" >> "$GITHUB_STEP_SUMMARY"
+        coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+        # shields.io endpoint for a README badge; --precision=0: the shell compares integers only
+        total=$(coverage report --format=total --precision=0)
+        if [ "$total" -ge 90 ]; then color=brightgreen
+        elif [ "$total" -ge 80 ]; then color=green
+        elif [ "$total" -ge 70 ]; then color=yellow
+        else color=red; fi
+        mkdir -p htmlcov
+        printf '{"schemaVersion":1,"label":"coverage","message":"%s%%","color":"%s"}\n' "$total" "$color" > htmlcov/badge.json
+
+    - name: Upload coverage report
+      if: ${{ !cancelled() && matrix.python-version == '3.12' && hashFiles('.coverage') != '' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: coverage-report
+        path: |
+          coverage.xml
+          htmlcov/
+        retention-days: 90

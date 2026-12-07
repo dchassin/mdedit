@@ -1,0 +1,83 @@
+# CLAUDE.md
+
+Guidance for Claude when working in the `dchassin/mdedit` repository.
+General package conventions follow the `eudoxys-package` skill
+(https://github.com/eudoxys/claude); this file records only what is specific
+to this package.
+
+## What this is
+
+A WYSIWYG Markdown editor: a standard-library-only Python server (Python 3.9+)
+that serves a browser editor (plain HTML/CSS/JavaScript, no build step) and
+reads and writes Markdown files on disk or in GitHub repositories. Alpha;
+unreleased (`version = "0.0.0"`).
+
+- Docs: `README.md` (user guide) and the `mdedit` package docstring (pdoc)
+- Maintainer: David P. Chassin
+- CLI entry point: `mdedit` -> `mdedit.cli:main`
+
+## Where things are
+
+- `MANIFEST.md`: map of every file, a task index, and what not to read.
+  Read it first instead of listing folders.
+- No `DESIGN.md`: the design is recorded in the `mdedit` package docstring
+  (Description and "What is not promised").
+
+## Core conventions
+
+- **No run-time dependencies.** Server code uses only the standard library;
+  the browser code loads nothing from other sites (the page CSP is
+  `script-src 'self'`). Keep it that way unless the maintainer agrees.
+- **Security model.** The server binds to 127.0.0.1, checks the `Host`
+  header, requires the session token (URL `?token=` once, then the
+  `mdedit_<port>` cookie) on every API request, requires JSON bodies and a
+  loopback `Origin` on POST. The GitHub token stays in the server; never
+  send it to the page.
+- **Markdown engine** (`static/markdown.js`) is shared by the page and the
+  tests: `MD.parse(md, {resolveImage})` and `MD.serialize(domNode)`. Any change
+  must keep `parse(serialize(parse(md)))` stable (see `_test/test_markdown.py`).
+- **Commit messages** for GitHub saves are built in `app.js`
+  (`buildCommitMessage`): `summary`, blank line, `description`, blank line,
+  `File: <path>`.
+- **Tab lifecycle**: pages report `hello`/`ping`/`bye`/`freeze` to
+  `/api/tab`; `lifecycle.TabMonitor` asks (dialog + terminal) whether to stop
+  after the last tab closes; `--on-close` selects ask/stop/keep.
+
+## Style
+
+4-space indent in Python and 2-space in JavaScript; keep the house style of
+the file being changed. Pylint is informational in CI.
+
+## Build, test, docs
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install --upgrade pip && pip install -e . pytest
+pytest                              # ~30 s; Markdown tests need node (+ jsdom)
+pytest --cov                        # with coverage (pip install pytest-cov)
+MDEDIT_TEST_CHROME=/usr/bin/google-chrome pytest -m browser   # needs playwright
+python .github/check_manifest.py
+make docs
+```
+
+CI (`validate.yaml`) runs pylint, the manifest check and the tests on Python
+3.9, 3.12 and 3.13 with node and jsdom; the browser test is skipped there.
+
+## Known rough edges (don't "fix" silently; mention or ask)
+
+- The editor relies on `document.execCommand`, which browsers deprecate but
+  still support; replacing it is a large change.
+- Desktop dialogs for the close question (macOS osascript, Windows
+  MessageBox, zenity/kdialog/Tk) are tested only through stand-ins.
+- Browsers refuse `window.close()` for tabs with other pages in their
+  history; File > Quit then shows a "stopped" page instead.
+- Markdown is normalized on save (bullets, reference links, table padding).
+
+## Working rules
+
+- Never commit tokens, `.venv/`, `docs/` (generated) or coverage output.
+- When a CLI option or promised behavior changes, update the package
+  docstring (`mdedit/__init__.py`), `README.md` and the tests in the same PR.
+- Update `MANIFEST.md` when adding, moving, or deleting files.
+- Tests must not touch the real home folder; the `config_home` fixture in
+  `_test/conftest.py` handles that.

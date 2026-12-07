@@ -1,0 +1,29 @@
+# Editor
+
+- [x] WYSIWYG editing with File, Edit, View, Insert, Format, Table and Help menus and a toolbar (see `mdedit/static/app.js`)
+
+- [x] Markdown parser and serializer with GFM tables, task lists and strikethrough (see `mdedit/static/markdown.js`)
+
+- [x] Rich text, Markdown source and split views; find and replace; outline; dark theme
+
+- [ ] Paste and drop image files (save them next to the document and insert a relative link)
+
+- [ ] Keep the author's Markdown style (bullet character, reference links) when saving
+
+# Files and GitHub
+
+- [x] Open, save, recent files and external-change detection for local files (see `mdedit/server.py`)
+
+- [x] Open from and commit to GitHub with summary, description and file path; new-branch commits (see `mdedit/github.py`)
+
+- [ ] Open a pull request directly from mdedit after a new-branch commit (now a link to GitHub's compare page)
+
+# Lifecycle
+
+- [x] File > Quit closes the tab; ask whether to stop when the last tab closes (see `mdedit/lifecycle.py`)
+
+- [ ] Test the native close dialogs on macOS, Windows and Linux desktops (CI uses stand-ins)
+
+# Project
+
+- [ ] First release (`YEAR.MONTH.0`), with a docs site if wanted

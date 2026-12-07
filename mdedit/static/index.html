@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'">
+<title>mdedit</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6fde'/%3E%3Cpath d='M6 22V10h3l3 4 3-4h3v12h-3v-7l-3 4-3-4v7zM22 10h3v7h3l-4.5 5L19 17h3z' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header id="chrome">
+  <div id="titlebar">
+    <span class="app-icon" aria-hidden="true">M&#8595;</span>
+    <span id="doc-title">Untitled.md</span>
+    <span id="dirty-dot" title="Unsaved changes" hidden>&#9679;</span>
+    <span id="doc-path"></span>
+  </div>
+  <nav id="menubar" role="menubar" aria-label="Main menu"></nav>
+  <div id="toolbar" role="toolbar" aria-label="Formatting"></div>
+</header>
+
+<div id="findbar" hidden>
+  <div class="find-row">
+    <input id="find-input" type="text" placeholder="Find" aria-label="Find">
+    <span id="find-count"></span>
+    <button data-find="prev" title="Previous match (Shift+F3)">&#8593;</button>
+    <button data-find="next" title="Next match (F3)">&#8595;</button>
+    <label><input id="find-case" type="checkbox"> Match case</label>
+    <label><input id="find-word" type="checkbox"> Whole word</label>
+    <button data-find="close" class="find-close" title="Close (Esc)">&#10005;</button>
+  </div>
+  <div class="find-row" id="replace-row">
+    <input id="replace-input" type="text" placeholder="Replace with" aria-label="Replace with">
+    <button data-find="replace">Replace</button>
+    <button data-find="replace-all">Replace all</button>
+  </div>
+</div>
+
+<main id="workspace">
+  <aside id="outline" hidden>
+    <div class="outline-head">Outline</div>
+    <ol id="outline-list"></ol>
+  </aside>
+  <section id="rich-pane">
+    <div id="page">
+      <article id="editor" class="md-body" contenteditable="true" spellcheck="true" aria-label="Document"></article>
+    </div>
+  </section>
+  <section id="source-pane" hidden>
+    <textarea id="source" spellcheck="false" aria-label="Markdown source"></textarea>
+  </section>
+</main>
+
+<footer id="statusbar">
+  <span id="st-block">Paragraph</span>
+  <span id="st-mode">Rich text</span>
+  <span class="spacer"></span>
+  <span id="st-msg"></span>
+  <span id="st-words">0 words</span>
+  <span id="st-chars">0 characters</span>
+  <span id="st-version">mdedit {{VERSION}}</span>
+</footer>
+
+<div id="modal-root"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="/static/markdown.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
