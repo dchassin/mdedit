@@ -6,6 +6,10 @@
 
 - [x] Rich text, Markdown source and split views; find and replace; outline; dark theme
 
+- [x] TeX equations with amsmath and amssymb: popup editor with palettes and live preview, numbering, `\eqref` (see `mdedit/static/equation.js`)
+
+- [ ] Resolve `\eqref` to equations later in the document (now `(???)`)
+
 - [ ] Paste and drop image files (save them next to the document and insert a relative link)
 
 - [ ] Keep the author's Markdown style (bullet character, reference links) when saving

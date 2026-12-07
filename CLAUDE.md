@@ -29,7 +29,9 @@ unreleased (`version = "0.0.0"`).
 
 - **No run-time dependencies.** Server code uses only the standard library;
   the browser code loads nothing from other sites (the page CSP is
-  `script-src 'self'`). Keep it that way unless the maintainer agrees.
+  `script-src 'self'`). Keep it that way unless the maintainer agrees. The
+  one third-party library, MathJax 3.2.2, is vendored in
+  `static/mathjax/` (never edit it; replace it from the npm package).
 - **Security model.** The server binds to 127.0.0.1, checks the `Host`
   header, requires the session token (URL `?token=` once, then the
   `mdedit_<port>` cookie) on every API request, requires JSON bodies and a
@@ -38,6 +40,13 @@ unreleased (`version = "0.0.0"`).
 - **Markdown engine** (`static/markdown.js`) is shared by the page and the
   tests: `MD.parse(md, {resolveImage})` and `MD.serialize(domNode)`. Any change
   must keep `parse(serialize(parse(md)))` stable (see `_test/test_markdown.py`).
+- **Equations** are elements with the TeX in `data-tex`:
+  `span.math` (inline; `data-display="true"` for `$$` in text) and
+  `div.math-display` (block; `data-fence="math"` for ```` ```math ````). The
+  serializer reads only `data-tex`; inline output marks math and code spans
+  (`\u0002`, `\u0003`) so `protectDollars` can escape text `$` per line.
+  `equation.js` renders with MathJax (`renderAll` restarts numbering, so call
+  it for the whole editor) and owns the popup; `app.js` places elements.
 - **Commit messages** for GitHub saves are built in `app.js`
   (`buildCommitMessage`): `summary`, blank line, `description`, blank line,
   `File: <path>`.
@@ -55,7 +64,7 @@ the file being changed. Pylint is informational in CI.
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
 pip install --upgrade pip && pip install -e . pytest
-pytest                              # ~30 s; Markdown tests need node (+ jsdom)
+pytest                              # ~30 s; Markdown tests need node (+ jsdom, mathjax@3)
 pytest --cov                        # with coverage (pip install pytest-cov)
 MDEDIT_TEST_CHROME=/usr/bin/google-chrome pytest -m browser   # needs playwright
 python .github/check_manifest.py
@@ -77,6 +86,8 @@ tried after merge).
   MessageBox, zenity/kdialog/Tk) are tested only through stand-ins.
 - Browsers refuse `window.close()` for tabs with other pages in their
   history; File > Quit then shows a "stopped" page instead.
+- `\eqref`/`\ref` to a later equation shows `(???)`: equations are typeset
+  one at a time in document order and MathJax resolves only earlier labels.
 - Markdown is normalized on save (bullets, reference links, table padding).
 
 ## Working rules

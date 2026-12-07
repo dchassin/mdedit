@@ -23,7 +23,7 @@ never touched. The whole suite takes about 30 seconds, most of it in
 
 Environment variables:
 
-  - `NODE_PATH`: where node finds `jsdom` for the Markdown round-trip tests
+  - `NODE_PATH`: where node finds `jsdom` (Markdown round-trip tests) and `mathjax` (palette test)
   - `MDEDIT_TEST_CHROME`: Chrome executable for the browser test (default: playwright's Chromium)
 
 test_server.py
@@ -60,11 +60,22 @@ test_markdown.py
 ----------------
 
 Runs `markdown_check.js` with node: parser output for fixed cases, and
-round-trip stability and meaning on sample documents (round trip needs
-`jsdom`). Skipped without node.
+round-trip stability and meaning on sample documents, and editor DOM with
+equations (these need `jsdom`). Skipped without node.
 
 	npm install --prefix /tmp/mdedit-node jsdom
 	NODE_PATH=/tmp/mdedit-node/node_modules pytest mdedit/_test/test_markdown.py
+
+test_equation.py
+----------------
+
+Renders every palette button and template of the equation editor with MathJax
+in node, checks that the vendored MathJax is the tested version, that it is
+packaged, and the MathJax settings. The palette test is skipped without node
+and the `mathjax` npm package.
+
+	npm install --prefix /tmp/mdedit-node mathjax@3.2.2 jsdom
+	NODE_PATH=/tmp/mdedit-node/node_modules pytest mdedit/_test/test_equation.py
 
 test_cli.py
 -----------
@@ -76,9 +87,12 @@ test_cli.py
 test_browser.py
 ---------------
 
-Marked `browser`. Opens the editor in headless Chromium, types with Markdown
-shortcuts, saves with Ctrl+S, checks the saved file and that a menu opens.
-Skipped without playwright or a browser.
+Marked `browser`. Opens the editor in headless Chromium: types with Markdown
+shortcuts, saves with Ctrl+S, checks the saved file and that a menu opens;
+inserts an equation from the menu and the palette and by typing `$...$`,
+edits one by double-click and turns it into a display equation, checks
+that TeX errors appear in the popup, and that equations inside a text
+selection are highlighted without creating an undo step. Skipped without playwright or a browser.
 
 	pip install playwright && playwright install chromium
 	pytest -m browser

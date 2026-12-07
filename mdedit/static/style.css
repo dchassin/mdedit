@@ -295,6 +295,79 @@ body.mode-source #source { padding: 40px max(40px, calc((100% - 860px) / 2)); }
 .grid-pick span { width: 22px; height: 22px; border: 1px solid var(--border); border-radius: 3px; background: var(--page); }
 .grid-pick span.on { background: var(--accent-soft); border-color: var(--accent); }
 
+/* -------------------------------------------------------------- equations */
+.md-body .math { cursor: pointer; border-radius: 3px; padding: 0 1px; }
+.md-body .math:not([data-rendered]), .md-body .math-display:not([data-rendered]) {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .875em; color: var(--muted);
+}
+.md-body .math-display {
+  display: block; margin: 0 0 1em; padding: 6px 4px; overflow-x: auto; overflow-y: hidden;
+  text-align: center; cursor: pointer; border-radius: 4px;
+}
+.md-body .math:hover, .md-body .math-display:hover { background: var(--hover); }
+.md-body .math.selected, .md-body .math-display.selected { outline: 2px solid var(--accent); background: var(--accent-soft); }
+/* equations inside a text selection (browsers do not paint the selection on SVG) */
+.md-body .math.in-selection, .md-body .math-display.in-selection { background: Highlight; color: HighlightText; }
+.md-body.unfocused .math.in-selection, .md-body.unfocused .math-display.in-selection {
+  background: rgba(127, 127, 127, .3); color: inherit;
+}
+.md-body .math-error {
+  outline: 1px dashed #d92d20; color: #d92d20; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .85em;
+}
+.md-body .math[data-display="true"] { display: inline-block; }
+.md-body mjx-container { color: inherit; }
+.md-body mjx-container[display="true"] { margin: 0 !important; }
+
+.eq-backdrop { position: fixed; inset: 0; z-index: 2500; background: rgba(15, 20, 30, .18); }
+.eq-window {
+  position: fixed; width: min(720px, calc(100vw - 16px)); max-height: calc(100vh - 16px);
+  display: flex; flex-direction: column; overflow: auto;
+  background: var(--menu-bg); border: 1px solid var(--chrome-border); border-radius: 10px; box-shadow: var(--menu-shadow);
+}
+.eq-titlebar {
+  display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 8px 16px;
+  border-bottom: 1px solid var(--chrome-border); cursor: move; user-select: none; touch-action: none;
+}
+.eq-title { font-weight: 600; }
+.eq-x { background: none; border: 0; width: 28px; height: 28px; border-radius: 6px; cursor: pointer; color: var(--muted); }
+.eq-x:hover { background: var(--hover); color: var(--text); }
+.eq-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 8px 12px 0; }
+.eq-tab {
+  background: none; border: 0; border-bottom: 2px solid transparent; padding: 5px 9px; cursor: pointer;
+  font-size: 13px; color: var(--muted);
+}
+.eq-tab:hover { color: var(--text); }
+.eq-tab.on { color: var(--accent); border-bottom-color: var(--accent); }
+.eq-palette {
+  display: flex; flex-wrap: wrap; gap: 3px; padding: 8px 12px; max-height: 148px; overflow-y: auto;
+  border-top: 1px solid var(--chrome-border); border-bottom: 1px solid var(--chrome-border); background: var(--chrome);
+}
+.eq-sym {
+  min-width: 34px; height: 32px; padding: 0 5px; display: inline-grid; place-items: center;
+  border: 1px solid var(--border); border-radius: 5px; background: var(--page); color: var(--text); cursor: pointer;
+}
+.eq-sym:hover { border-color: var(--accent); background: var(--accent-soft); }
+.eq-sym svg { max-height: 26px; max-width: 120px; }
+.eq-sym-text { font: 12px ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.eq-label { display: block; padding: 10px 14px 4px; font-size: 12.5px; color: var(--muted); }
+.eq-tex {
+  margin: 0 14px; padding: 8px 10px; resize: vertical; min-height: 84px;
+  font: 14px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; tab-size: 2;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--page); color: var(--text);
+}
+.eq-tex:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.eq-preview {
+  margin: 0 14px; min-height: 64px; max-height: 240px; overflow: auto; padding: 10px; text-align: center;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--page); font-size: 17px;
+}
+.eq-empty { color: var(--muted); font-size: 13px; }
+.eq-error { min-height: 18px; margin: 4px 14px 0; color: #d92d20; font-size: 12.5px; }
+.eq-mode { display: flex; gap: 18px; padding: 6px 14px 0; font-size: 13.5px; }
+.eq-mode label { display: flex; align-items: center; gap: 5px; }
+.eq-foot { display: flex; align-items: center; gap: 8px; padding: 12px 14px 14px; }
+.eq-spacer { flex: 1; }
+.eq-help { font-size: 12.5px; color: var(--accent); }
+
 /* ------------------------------------------------------------------ toast */
 #toast {
   position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%) translateY(20px); z-index: 3000;
@@ -310,7 +383,9 @@ body.mode-source #source { padding: 40px max(40px, calc((100% - 860px) / 2)); }
 /* ------------------------------------------------------------------ print */
 @media print {
   body { display: block; overflow: visible; background: #fff; height: auto; }
-  #chrome, #findbar, #statusbar, #outline, #source-pane, #toast, #modal-root { display: none !important; }
+  #chrome, #findbar, #statusbar, #outline, #source-pane, #toast, #modal-root, .eq-backdrop { display: none !important; }
+  .md-body .math:hover, .md-body .math-display:hover, .md-body .math.selected, .md-body .math-display.selected,
+  .md-body .math.in-selection, .md-body .math-display.in-selection { background: none; outline: none; color: inherit; }
   #workspace, #rich-pane { display: block; overflow: visible; }
   #rich-pane[hidden] { display: block !important; }
   #page { box-shadow: none; margin: 0; padding: 0; max-width: none; }

@@ -41,7 +41,7 @@ jobs:
         cache: pip
         cache-dependency-path: requirements.txt
 
-    - name: Setup node (Markdown engine tests)
+    - name: Setup node (Markdown engine and equation palette tests)
       uses: actions/setup-node@v4
       with:
         node-version: "20"
@@ -50,7 +50,7 @@ jobs:
       run: |
         pip install --upgrade pip
         pip install . pytest pytest-cov pylint   # non-editable: catches missing package-data
-        npm install --prefix "$RUNNER_TEMP/node" jsdom@24
+        npm install --prefix "$RUNNER_TEMP/node" jsdom@24 mathjax@3.2.2   # match static/mathjax
         echo "NODE_PATH=$RUNNER_TEMP/node/node_modules" >> "$GITHUB_ENV"
 
     - name: Check manifest

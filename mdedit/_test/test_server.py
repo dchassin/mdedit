@@ -73,6 +73,16 @@ def test_static_files_and_traversal(editor):
     assert c.request("GET", "/static/missing.js", cookie=False)[0] == 404
 
 
+def test_static_subfolder_and_traversal(editor):
+    """MathJax lives in static/mathjax/; nothing outside static/ is reachable"""
+    c = editor()
+    status, headers, body = c.request("GET", "/static/mathjax/tex-svg-full.js", cookie=False)
+    assert status == 200 and "javascript" in headers["Content-Type"] and len(body) > 1_000_000
+    for bad in ("/static/mathjax/../../server.py", "/static/mathjax/..%2F..%2Fserver.py", "/static/./app.js",
+                "/static/.hidden", "/static/mathjax/.x", "/static//app.js", "/static/mathjax/", "/static/%2e%2e/cli.py"):
+        assert c.request("GET", bad, cookie=False)[0] == 404, bad
+
+
 def test_state_reports_initial_file(editor, tmp_path):
     doc = tmp_path / "doc.md"
     doc.write_text("# Title\n", encoding="utf-8")

@@ -78,14 +78,17 @@ the terminal.
   keyboard shortcuts, check marks and keyboard navigation (Alt+letter, arrow keys).
 - **Toolbar**: new, open, save, undo, redo, paragraph style, bold, italic,
   underline, strikethrough, inline code, link, image, table, horizontal line,
-  lists, task list, block quote, code block, indent, clear formatting,
+  equation, lists, task list, block quote, code block, indent, clear formatting,
   find and replace, and view modes.
 - **Three views**: Rich text, Markdown source, and a split view that keeps
   both sides in sync as you type.
 - **Markdown shortcuts while typing**: `# ` makes a heading, `- ` a bulleted
   list, `1. ` a numbered list, `[ ] ` a task, `> ` a quote, ```` ``` ```` + Enter
   a code block and `---` + Enter a horizontal line. `**bold**`, `*italic*`,
-  `` `code` `` and `~~strike~~` convert when you type the closing marker.
+  `` `code` `` and `~~strike~~` convert when you type the closing marker, and
+  `$x^2$` becomes an equation; `$$` + Enter opens the equation editor.
+- **Equations**: TeX math with the amsmath and amssymb commands, edited in a
+  popup window with symbol palettes and a live preview (see below).
 - **Tables**: insert with a size picker; add or delete rows and columns, set
   column alignment, and move between cells with Tab.
 - **Files**: built-in file browser for Open, Save as and image selection,
@@ -99,6 +102,55 @@ the terminal.
 
 Images with relative paths, such as `![](img/chart.png)`, are shown relative to
 the document's folder.
+
+## Equations
+
+mdedit shows TeX equations typeset, and saves them as Markdown math, the form
+GitHub, pandoc and Jupyter read:
+
+```
+Euler's identity $e^{i\pi} + 1 = 0$ is inline.
+
+$$
+\begin{align}
+\nabla \cdot \mathbf{E} &= \frac{\rho}{\varepsilon_0} \label{gauss} \\
+\nabla \cdot \mathbf{B} &= 0
+\end{align}
+$$
+
+Equation $\eqref{gauss}$ is Gauss's law.
+```
+
+```` ```math ```` fenced blocks are read too, and kept in that form.
+
+- **Insert**: **Insert > Inline equation…** (Ctrl+M) or **Display equation…**
+  (Ctrl+Shift+M), the **Σ** toolbar button, typing `$x^2$`, or typing `$$`
+  and Enter on an empty line. Text you select becomes the equation's TeX.
+- **Edit**: double-click an equation, or click it and press Enter
+  (**Insert > Edit equation…**). Delete it in the popup or with Backspace.
+- **The equation editor** is a popup window you can drag. It has a TeX box, a
+  live preview that shows TeX errors, a choice between inline (in the line of
+  text) and display (on its own line), and palettes of templates (fractions,
+  roots, sums, integrals, limits, brackets, accents, fonts), Greek letters,
+  operators, relations, arrows, AMS symbols, and environments (`equation`,
+  `align`, `alignat`, `gather`, `multline`, `split`, `cases`, matrices,
+  `\tag`, `\label`, `\eqref`). In a template, the cursor goes to the first
+  place to type, and selected TeX is put there. Ctrl+Enter inserts, Esc
+  cancels.
+- **Numbering** follows amsmath: `equation`, `align`, `gather` and `multline`
+  are numbered, starred forms and `\notag` lines are not, and `\label` with
+  `\eqref` or `\ref` refers to a number.
+- **Rendering** uses [MathJax](https://www.mathjax.org/) 3 (included in
+  mdedit, so nothing is downloaded), with every TeX package of its full
+  build, among them amsmath, amssymb, mathtools, cancel, boldsymbol, mhchem
+  (`\ce`) and physics. HTML export and **Copy document as HTML** contain the
+  equations as SVG, so they need no fonts or scripts.
+
+Limits: a reference to an equation that comes later in the document shows
+`(???)` (MathJax resolves `\ref` and `\eqref` only for earlier labels);
+`\intertext` is not available; a `$` in text that could start an equation is
+saved as `\$`; and `|` inside an equation in a table is saved as `\|`, as
+GitHub tables require.
 
 ## GitHub repositories
 
@@ -159,8 +211,9 @@ headings (ATX and setext), paragraphs, **bold**, *italic*, ~~strikethrough~~,
 `inline code`, links (inline, reference and `<autolinks>`), images, block
 quotes, nested bulleted, numbered and task lists, fenced and indented code
 blocks with a language label, horizontal lines, tables with column alignment,
-hard line breaks, and the inline HTML tags `<u>`, `<sub>`, `<sup>`, `<mark>`,
-`<kbd>` and `<br>`.
+hard line breaks, the inline HTML tags `<u>`, `<sub>`, `<sup>`, `<mark>`,
+`<kbd>` and `<br>`, and TeX math (`$...$`, `$$...$$` and ```` ```math ````
+blocks).
 
 mdedit writes Markdown in one consistent style. When you save a file that was
 written in a different style, it can change in ways that do not change what
@@ -191,6 +244,8 @@ On macOS, use Cmd in place of Ctrl.
 | Block quote / Code block | Ctrl+Shift+B / Ctrl+Alt+C |
 | Find / Replace / Next / Previous | Ctrl+F / Ctrl+H / F3 / Shift+F3 |
 | Markdown source / Split view / Outline | Ctrl+/ / Ctrl+\ / Ctrl+Shift+O |
+| Inline / display equation | Ctrl+M / Ctrl+Shift+M |
+| Edit the selected equation | Enter (or double-click) |
 | Leave a code block, quote or table | Ctrl+Enter |
 
 Help > Keyboard shortcuts lists all shortcuts.
@@ -203,7 +258,8 @@ Help > Keyboard shortcuts lists all shortcuts.
     pytest
 
 The Markdown engine tests need `node`, and its round-trip tests also need the
-`jsdom` package; the browser smoke test needs `playwright`. Tests that cannot
+`jsdom` package; the palette test needs the `mathjax` npm package (version 3);
+the browser tests need `playwright`. Tests that cannot
 run are skipped. See [`mdedit/_test/README.md`](mdedit/_test/README.md).
 
 ## Test coverage
@@ -228,11 +284,16 @@ It needs **Settings > Pages > Source: GitHub Actions** in the repository.
 ## Code layout
 
 The editor is plain HTML, CSS and JavaScript in `mdedit/static/`:
-`markdown.js` converts between Markdown and HTML, and `app.js` contains the
-editor. `mdedit/server.py` is the local server, `mdedit/github.py` the GitHub
+`markdown.js` converts between Markdown and HTML, `app.js` contains the
+editor, and `equation.js` the equation editor and palettes, with MathJax in
+`mdedit/static/mathjax/`. `mdedit/server.py` is the local server, `mdedit/github.py` the GitHub
 REST API client and `mdedit/lifecycle.py` tracks open tabs. See
 [`MANIFEST.md`](MANIFEST.md) for every file.
 
 # License
 
 MIT, see [`LICENSE`](LICENSE).
+
+mdedit includes MathJax 3.2.2 (`mdedit/static/mathjax/tex-svg-full.js`),
+by The MathJax Consortium, under the Apache License 2.0
+(`mdedit/static/mathjax/LICENSE`).
