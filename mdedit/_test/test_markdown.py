@@ -58,7 +58,7 @@ def test_editor_dom_math(results):
 
 
 def test_editor_dom_alignment(results):
-    """Aligned blocks from the editor become <div align> groups that read back the same"""
+    """Aligned blocks become <div align> groups and colored text <span style="color">; both read back the same"""
     if results["align"] is None:
         pytest.skip("jsdom is not installed (set NODE_PATH)")
     bad = [c for c in results["align"] if c["md"] != c["want"] or not c["stable"]]

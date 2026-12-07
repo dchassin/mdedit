@@ -12,6 +12,10 @@
  * whitelist of inline HTML tags (u, sub, sup, mark, kbd, br), and TeX math:
  * $inline$, $$display$$ (inline or as a block) and ```math fenced blocks.
  *
+ * Text color, which Markdown lacks, uses inline HTML: <span style="color: #rrggbb">
+ * text</span> (also read: <font color="...">). Only plain color values are kept:
+ * #rgb, #rrggbb, rgb(r, g, b) or a color name; the serializer writes #rrggbb.
+ *
  * Paragraph alignment, which Markdown lacks, uses the HTML that GitHub renders:
  *   <div align="center">          (left, center, right or justify)
  *   (blank line, Markdown blocks, blank line)
@@ -117,7 +121,21 @@
     return '<span class="math"' + (display ? ' data-display="true"' : "") + ' data-tex="' + esc(tex) + '">' + esc(tex) + "</span>";
   }
 
-  function Inline(refs, opts) { this.refs = refs || {}; this.opts = opts || {}; }
+  function Inline(refs, opts) { this.refs = refs || {}; this.opts = opts || {}; this.colorSpans = 0; }
+
+  /* A color value that is safe to put in a style attribute, as #rrggbb (or a color name), or "" */
+  var COLOR_NAMES = /^(black|white|gray|grey|silver|red|maroon|orange|yellow|olive|lime|green|teal|aqua|cyan|blue|navy|purple|fuchsia|magenta|pink|brown|gold|indigo|violet|darkred|darkgreen|darkblue|darkorange|crimson|tomato|coral|salmon|orchid|plum|tan|chocolate|sienna|steelblue|royalblue|slategray|dimgray|darkgray|lightgray)$/i;
+  function hexColor(c) {
+    c = String(c || "").trim().toLowerCase();
+    var m;
+    if ((m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(c))) return "#" + m[1] + m[1] + m[2] + m[2] + m[3] + m[3];
+    if (/^#[0-9a-f]{6}$/.test(c)) return c;
+    if ((m = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*([\d.]+)\s*)?\)$/.exec(c))) {
+      if (m[4] !== undefined && parseFloat(m[4]) === 0) return "";
+      return "#" + [m[1], m[2], m[3]].map(function (v) { return ("0" + Math.min(255, +v).toString(16)).slice(-2); }).join("");
+    }
+    return COLOR_NAMES.test(c) ? c : "";
+  }
 
   // Find closing backtick run of exactly n backticks starting at i.
   function findCodeClose(s, i, n) {
@@ -303,6 +321,15 @@
         if (m) { out += '<a href="' + esc(m[1]) + '">' + esc(m[1].replace(/^mailto:/i, "")) + "</a>"; i += m[0].length; continue; }
         m = /^<([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})>/.exec(rest);
         if (m) { out += '<a href="mailto:' + esc(m[1]) + '">' + esc(m[1]) + "</a>"; i += m[0].length; continue; }
+        // text color: <span style="color: ...">, <font color="..."> and their closing tags
+        m = /^<span\s+style\s*=\s*(["'])\s*color\s*:\s*([^"';]+?)\s*;?\s*\1\s*>/i.exec(rest) ||
+            /^<font\s+color\s*=\s*(["']?)([^"'\s>]+)\1\s*>/i.exec(rest);
+        if (m && hexColor(m[2])) {
+          out += '<span style="color:' + hexColor(m[2]) + '">';
+          this.colorSpans++; i += m[0].length; continue;
+        }
+        m = /^<\/(span|font)\s*>/i.exec(rest);
+        if (m && this.colorSpans > 0) { out += "</span>"; this.colorSpans--; i += m[0].length; continue; }
         m = /^<(\/?)([a-z]+)\s*(\/?)>/i.exec(rest);
         if (m && INLINE_TAGS.indexOf(m[2].toLowerCase()) >= 0) {
           var tag = m[2].toLowerCase();
@@ -823,6 +850,8 @@
         if (st.italic) inner = wrapDelim(inner, "*");
         if (st.bold) inner = wrapDelim(inner, "**");
         if (st.underline) inner = inner.trim() ? "<u>" + inner + "</u>" : inner;
+        var color = hexColor((n.style && n.style.color) || n.getAttribute("color"));
+        if (color && inner.trim()) inner = '<span style="color: ' + color + '">' + inner + "</span>";
         return inner;
       default:
         if (isBlock(n)) return serializeInline(n, ctx) + " ";
@@ -1072,5 +1101,5 @@
     return md.replace(/\n{3,}/g, "\n\n").replace(/\s+$/, "") + "\n";
   }
 
-  return { parse: parse, parseInline: parseInline, serialize: serialize, escapeHtml: esc };
+  return { parse: parse, parseInline: parseInline, serialize: serialize, escapeHtml: esc, hexColor: hexColor };
 });

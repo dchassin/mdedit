@@ -42,6 +42,13 @@ const parseCases = [
   ['<h2 align="center">Head</h2>', '<div data-align="center" style="text-align:center"><h2>Head</h2></div>'],
   ['<div align="center">\n\nno end', '<p>&lt;div align=&quot;center&quot;&gt;</p>\n<p>no end</p>'],
   ['<div align="middle">\n\nx\n\n</div>', '<p>&lt;div align=&quot;middle&quot;&gt;</p>\n<p>x</p>\n<p>&lt;/div&gt;</p>'],
+  // text color
+  ['a <span style="color: #c00">red **b**</span> c', '<p>a <span style="color:#cc0000">red <strong>b</strong></span> c</p>'],
+  ['<font color="Blue">x</font>', '<p><span style="color:blue">x</span></p>'],
+  ['<span style="color:rgb(0, 128, 0);">g</span>', '<p><span style="color:#008000">g</span></p>'],
+  ['<span style="color: url(x)">no</span>', '<p>&lt;span style=&quot;color: url(x)&quot;&gt;no&lt;/span&gt;</p>'],
+  ['<span style="color: red; font-size: 40px">no</span>', '<p>&lt;span style=&quot;color: red; font-size: 40px&quot;&gt;no&lt;/span&gt;</p>'],
+  ['stray </span> stays', '<p>stray &lt;/span&gt; stays</p>'],
 ];
 const parse = parseCases.map(([md, want]) => ({ md, want, got: MD.parse(md) }));
 
@@ -70,6 +77,7 @@ if (JSDOM) {
     "$$x$$ at start, and text with $ sign and $$ signs\n",
     "<div align=\"center\">\n\n# Title\n\nCentered **text**.\n\n</div>\n\nNormal.\n\n<div align=\"justify\">\n\n> quote\n\n- a\n- b\n\n</div>\n",
     "<h1 align=\"center\">Readme</h1>\n\n<p align=\"right\">right</p>\n",
+    "Some <span style=\"color: #d93025\">red **bold** text</span>, <span style=\"color: blue\">blue</span>, and \\<span> text.\n",
   ];
   roundtrip = docs.map((md) => {
     r.innerHTML = MD.parse(md); const once = MD.serialize(r);
@@ -88,6 +96,8 @@ if (JSDOM) {
     ['<p style="text-align: center;">a</p><h2 style="text-align:center">b</h2><p>c</p><p style="text-align:left">d</p><ul style="text-align: justify"><li>x</li></ul>',
       '<div align="center">\n\na\n\n## b\n\n</div>\n\nc\n\nd\n\n<div align="justify">\n\n- x\n\n</div>\n'],
     ['<ul><li style="text-align:center">in a list item: not kept</li></ul>', "- in a list item: not kept\n"],
+    ['<p><font color="#d93025">red <b>b</b></font> <span style="color: rgb(26, 115, 232);">blue</span> <span style="color: rgba(0,0,0,0)">clear</span></p>',
+      '<span style="color: #d93025">red **b**</span> <span style="color: #1a73e8">blue</span> clear\n'],
     ['<div data-align="right"><p>r1</p><p style="text-align:center">c</p></div>',
       '<div align="right">\n\nr1\n\n</div>\n\n<div align="center">\n\nc\n\n</div>\n'],
   ];

@@ -61,7 +61,7 @@ test_markdown.py
 
 Runs `markdown_check.js` with node: parser output for fixed cases, and
 round-trip stability and meaning on sample documents, and editor DOM with
-equations and aligned blocks (these need `jsdom`). Skipped without node.
+equations, aligned blocks and colored text (these need `jsdom`). Skipped without node.
 
 	npm install --prefix /tmp/mdedit-node jsdom
 	NODE_PATH=/tmp/mdedit-node/node_modules pytest mdedit/_test/test_markdown.py
@@ -94,7 +94,9 @@ edits one by double-click and turns it into a display equation, checks
 that TeX errors appear in the popup, that equations inside a text
 selection are highlighted without creating an undo step, and that Format >
 Align, its shortcuts and toolbar buttons align blocks and table columns and
-save `<div align>` groups. Skipped without playwright or a browser.
+save `<div align>` groups, and that Format > Text color applies common,
+default and custom colors (including the dialog), keeps pasted black text
+plain, and saves `<span style="color">`. Skipped without playwright or a browser.
 
 	pip install playwright && playwright install chromium
 	pytest -m browser

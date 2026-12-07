@@ -55,6 +55,11 @@ unreleased (`version = "0.0.0"`).
   wraps `<div align>` (and one-line `<p|hN align>`) in
   `<div data-align style>`, which `normalizeEditor` unwraps onto the blocks;
   `serializeBlocks` groups equal alignments back into `<div align>`.
+- **Text color**: the editor uses `execCommand("foreColor")` (`<font color>`);
+  `removeTextColor` applies the marker color `#010203`, which the browser
+  splits around the selection, then strips it. `markdown.js` reads
+  `<span style="color">`/`<font color>` and writes `<span style="color: #hex">`
+  (`hexColor` keeps only plain colors). Paste drops black.
 - **Tab lifecycle**: pages report `hello`/`ping`/`bye`/`freeze` to
   `/api/tab`; `lifecycle.TabMonitor` asks (dialog + terminal) whether to stop
   after the last tab closes; `--on-close` selects ask/stop/keep.
