@@ -1,4 +1,6 @@
 [![Validation](https://github.com/dchassin/mdedit/actions/workflows/validate.yaml/badge.svg)](https://github.com/dchassin/mdedit/actions/workflows/validate.yaml)
+[![Documentation](https://github.com/dchassin/mdedit/actions/workflows/deploy-pages.yaml/badge.svg)](https://github.com/dchassin/mdedit/actions/workflows/deploy-pages.yaml)
+[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fdchassin.github.io%2Fmdedit%2Fcoverage%2Fbadge.json)](https://dchassin.github.io/mdedit/coverage/)
 
 # mdedit
 
@@ -13,9 +15,10 @@ web browser.
 
 # Documentation
 
-This README is the user guide. `python3 -m pydoc mdedit` (or `make docs`)
-shows the package documentation, including what the editor promises and what
-it does not.
+This README is the user guide. The package documentation, including what
+the editor promises and what it does not, is at
+https://dchassin.github.io/mdedit/ (also `python3 -m pydoc mdedit`), and the
+test coverage report at https://dchassin.github.io/mdedit/coverage/.
 
 # Installation
 
@@ -265,11 +268,18 @@ run are skipped. See [`mdedit/_test/README.md`](mdedit/_test/README.md).
     pytest --cov --cov-report=html   # report in htmlcov/
 
 CI measures coverage on every push and pull request to `main` (job summary
-and `coverage-report` artifact of the Validation workflow).
+and `coverage-report` artifact of the Validation workflow); the report of the
+latest passing run on `main` is published at
+https://dchassin.github.io/mdedit/coverage/.
 
 ## Update docs
 
     make docs   # pdoc output in docs/ (not committed)
+
+The Documentation workflow (`.github/workflows/deploy-pages.yaml`) publishes
+the docs and the coverage report to GitHub Pages after each passing
+Validation run on `main`, and when the `Makefile` or the workflow changes.
+It needs **Settings > Pages > Source: GitHub Actions** in the repository.
 
 ## Code layout
 

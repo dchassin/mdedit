@@ -40,7 +40,7 @@ dynamic = ["dependencies"]
 
 [project.urls]
 Homepage = "https://github.com/dchassin/mdedit"
-Documentation = "https://github.com/dchassin/mdedit#readme"
+Documentation = "https://dchassin.github.io/mdedit/"
 Repository = "https://github.com/dchassin/mdedit.git"
 Issues = "https://github.com/dchassin/mdedit/issues"
 

@@ -30,4 +30,6 @@
 
 # Project
 
-- [ ] First release (`YEAR.MONTH.0`), with a docs site if wanted
+- [x] Docs site: pdoc documentation and coverage report on GitHub Pages (see `.github/workflows/deploy-pages.yaml`)
+
+- [ ] First release (`YEAR.MONTH.0`)
