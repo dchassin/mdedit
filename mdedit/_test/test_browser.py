@@ -146,3 +146,45 @@ def test_selection_highlights_equations(editor, browser, tmp_path):
     page.mouse.click(last["x"] + last["width"] - 2, last["y"] + last["height"] / 2)
     page.wait_for_timeout(100)
     assert page.evaluate(marked) == [False, False, False, False]
+
+
+def test_paragraph_alignment(editor, browser, tmp_path):
+    """Format > Align, its shortcuts and toolbar buttons align blocks; saved as <div align>"""
+    doc = tmp_path / "align.md"
+    doc.write_text("# Title\n\nOne.\n\nTwo.\n\n| A | B |\n| - | - |\n| 1 | 2 |\n\n"
+                   "<div align=\"right\">\n\nRight.\n\n</div>\n", encoding="utf-8")
+    c = editor(path=doc)
+    errors = []
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(c.url)
+    page.wait_for_selector("#editor h1")
+    aligns = "[...document.querySelectorAll('#editor > *')].map(e => e.nodeName + ':' + (e.style.textAlign || '-'))"
+    assert page.evaluate(aligns) == ["H1:-", "P:-", "P:-", "TABLE:-", "P:right"]
+    page.click("#editor h1")
+    page.click('.menu-title:has-text("Format")')
+    page.hover('.menu-item:has-text("Align")')
+    page.click('.menu-item:has-text("Center")')
+    page.click("#editor p >> nth=0")
+    page.keyboard.press("Control+Shift+J")
+    page.click("#editor p >> nth=1")
+    page.click('.tb-btn[data-cmd="para-right"]')
+    page.keyboard.press("End")
+    page.keyboard.press("Enter")
+    page.keyboard.type("Three.")  # a new paragraph keeps the alignment
+    page.click("#editor p >> nth=3")
+    page.keyboard.press("Control+Shift+L")  # left removes the alignment
+    page.click("#editor td >> nth=1")
+    page.keyboard.press("Control+Shift+E")  # in a table: the column
+    assert page.evaluate(aligns) == ["H1:center", "P:justify", "P:right", "P:right", "TABLE:-", "P:-"]
+    page.click('.menu-title:has-text("Format")')
+    page.hover('.menu-item:has-text("Align")')
+    assert page.inner_text('.menu-item:has-text("Center") .check').strip() == "●"
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Control+s")
+    wait_for_title(page, lambda t: not t.startswith("•"))
+    assert doc.read_text(encoding="utf-8") == (
+        '<div align="center">\n\n# Title\n\n</div>\n\n<div align="justify">\n\nOne.\n\n</div>\n\n'
+        '<div align="right">\n\nTwo.\n\nThree.\n\n</div>\n\n| A   | B   |\n| --- | :-: |\n| 1   | 2   |\n\nRight.\n')
+    assert not errors

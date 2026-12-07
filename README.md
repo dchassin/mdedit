@@ -75,7 +75,8 @@ the terminal.
   keyboard shortcuts, check marks and keyboard navigation (Alt+letter, arrow keys).
 - **Toolbar**: new, open, save, undo, redo, paragraph style, bold, italic,
   underline, strikethrough, inline code, link, image, table, horizontal line,
-  equation, lists, task list, block quote, code block, indent, clear formatting,
+  equation, lists, task list, block quote, code block, alignment (left,
+  center, right, justified), indent, clear formatting,
   find and replace, and view modes.
 - **Three views**: Rich text, Markdown source, and a split view that keeps
   both sides in sync as you type.
@@ -86,6 +87,8 @@ the terminal.
   `$x^2$` becomes an equation; `$$` + Enter opens the equation editor.
 - **Equations**: TeX math with the amsmath and amssymb commands, edited in a
   popup window with symbol palettes and a live preview (see below).
+- **Paragraph alignment**: **Format > Align** with Left, Center, Right and
+  Justified, also on the toolbar (see below).
 - **Tables**: insert with a size picker; add or delete rows and columns, set
   column alignment, and move between cells with Tab.
 - **Files**: built-in file browser for Open, Save as and image selection,
@@ -149,6 +152,32 @@ Limits: a reference to an equation that comes later in the document shows
 saved as `\$`; and `|` inside an equation in a table is saved as `\|`, as
 GitHub tables require.
 
+## Paragraph alignment
+
+**Format > Align** (or the toolbar) aligns the selected paragraphs, headings,
+lists or quotes: **Left** (Ctrl+Shift+L, the default), **Center**
+(Ctrl+Shift+E), **Right** (Ctrl+Shift+R) or **Justified** (Ctrl+Shift+J).
+Pressing Enter keeps the alignment for the next paragraph. In a table the
+command aligns the cell's column (left, center or right).
+
+Markdown has no alignment, so mdedit saves aligned blocks the way GitHub
+renders them, grouping neighbouring blocks with the same alignment:
+
+```
+<div align="center">
+
+# Centered title
+
+Centered **paragraph**.
+
+</div>
+```
+
+It also reads the one-line forms `<p align="center">…</p>` and
+`<h1 align="center">…</h1>` found in many READMEs (and saves them as above).
+Alignment inside a list item, and of code blocks, tables, lines and display
+equations, is not kept.
+
 ## GitHub repositories
 
 mdedit opens and saves Markdown files in GitHub repositories directly, without
@@ -209,8 +238,8 @@ headings (ATX and setext), paragraphs, **bold**, *italic*, ~~strikethrough~~,
 quotes, nested bulleted, numbered and task lists, fenced and indented code
 blocks with a language label, horizontal lines, tables with column alignment,
 hard line breaks, the inline HTML tags `<u>`, `<sub>`, `<sup>`, `<mark>`,
-`<kbd>` and `<br>`, and TeX math (`$...$`, `$$...$$` and ```` ```math ````
-blocks).
+`<kbd>` and `<br>`, TeX math (`$...$`, `$$...$$` and ```` ```math ````
+blocks), and aligned blocks (`<div align="...">`).
 
 mdedit writes Markdown in one consistent style. When you save a file that was
 written in a different style, it can change in ways that do not change what
@@ -241,6 +270,7 @@ On macOS, use Cmd in place of Ctrl.
 | Block quote / Code block | Ctrl+Shift+B / Ctrl+Alt+C |
 | Find / Replace / Next / Previous | Ctrl+F / Ctrl+H / F3 / Shift+F3 |
 | Markdown source / Split view / Outline | Ctrl+/ / Ctrl+\ / Ctrl+Shift+O |
+| Align left / center / right / justified | Ctrl+Shift+L / E / R / J |
 | Inline / display equation | Ctrl+M / Ctrl+Shift+M |
 | Edit the selected equation | Enter (or double-click) |
 | Leave a code block, quote or table | Ctrl+Enter |

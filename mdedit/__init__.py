@@ -69,6 +69,10 @@ Given a Markdown document, the editor is expected to satisfy:
      amsmath, and every palette entry of the equation editor typesets without
      error.
 
+  7. **Alignment.** Blocks aligned center, right or justified are saved as
+     `<div align="...">` groups (the HTML GitHub renders) and read back with
+     the same alignment.
+
 What is not promised
 --------------------
 
@@ -80,6 +84,10 @@ What is not promised
     `<sup>`, `<mark>`, `<kbd>` and `<br>` are kept.
 
   - Pasting or dropping image files is not supported (use Insert > Image).
+
+  - Alignment inside list items, and of code blocks, tables, lines and
+    display equations, is not kept; one-line `<p align>`/`<h1 align>` forms
+    are saved as `<div align>`.
 
   - The browser may refuse to close a tab that has other pages in its
     history; the tab then shows that mdedit has stopped.

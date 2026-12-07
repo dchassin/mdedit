@@ -12,6 +12,15 @@
  * whitelist of inline HTML tags (u, sub, sup, mark, kbd, br), and TeX math:
  * $inline$, $$display$$ (inline or as a block) and ```math fenced blocks.
  *
+ * Paragraph alignment, which Markdown lacks, uses the HTML that GitHub renders:
+ *   <div align="center">          (left, center, right or justify)
+ *   (blank line, Markdown blocks, blank line)
+ *   </div>
+ * and the one-line forms <p align="...">text</p> and <h1 align="...">text</h1>.
+ * Both parse to <div data-align="..." style="text-align:..."> around the blocks;
+ * the serializer groups consecutive blocks that have the
+ * same text-align (style or align attribute) into one such div.
+ *
  * Math is parsed into placeholder elements that carry the TeX source:
  *   <span class="math" data-tex="...">...</span>        inline ($...$)
  *   <span class="math" data-display="true" ...>         $$...$$ inside a paragraph
@@ -373,6 +382,8 @@
     hr: /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/,
     fence: /^( {0,3})(`{3,}|~{3,})\s*([^`\s]*)[^`]*$/,
     mathBlock: /^ {0,3}\$\$/,
+    alignOpen: /^ {0,3}<div\s+align\s*=\s*["']?(left|center|right|justify)["']?\s*>\s*$/i,
+    alignLine: /^ {0,3}<(p|h[1-6])\s+align\s*=\s*["']?(left|center|right|justify)["']?\s*>(.*?)<\/\1>\s*$/i,
     quote: /^ {0,3}> ?/,
     bullet: /^( {0,3})([-*+])( +|$)(.*)$/,
     ordered: /^( {0,3})(\d{1,9})([.)])( +|$)(.*)$/,
@@ -399,6 +410,7 @@
 
   function startsBlock(line) {
     return RE.atx.test(line) || RE.hr.test(line) || RE.fence.test(line) || RE.mathBlock.test(line) ||
+      RE.alignOpen.test(line) || RE.alignLine.test(line) ||
       RE.quote.test(line) || /^ {0,3}([-*+]|\d{1,9}[.)]) +\S/.test(line);
   }
 
@@ -448,6 +460,25 @@
         out.push("<pre" + (lang ? ' data-lang="' + esc(lang) + '"' : "") + "><code" +
           (lang ? ' class="language-' + esc(lang) + '"' : "") + ">" + esc(code.join("\n")) + "</code></pre>");
         continue;
+      }
+
+      // Aligned blocks: <div align="..."> ... </div> (nested divs are counted)
+      if ((m = RE.alignOpen.exec(line))) {
+        var depth = 1, k2 = i + 1;
+        for (; k2 < n; k2++) {
+          if (/^ {0,3}<div[\s>]/i.test(lines[k2])) depth++;
+          else if (/^ {0,3}<\/div>\s*$/i.test(lines[k2]) && --depth === 0) break;
+        }
+        if (k2 < n) {
+          var al = m[1].toLowerCase();
+          out.push('<div data-align="' + al + '" style="text-align:' + al + '">' + this.blocks(lines.slice(i + 1, k2)) + "</div>");
+          i = k2 + 1; continue;
+        }
+      }
+      if ((m = RE.alignLine.exec(line))) {
+        var atag = m[1].toLowerCase(), aal = m[2].toLowerCase();
+        out.push('<div data-align="' + aal + '" style="text-align:' + aal + '"><' + atag + ">" + this.inline.parse(m[3].trim()) + "</" + atag + "></div>");
+        i++; continue;
       }
 
       // Display math: $$ ... $$ on one line, or opening and closing $$ on their own lines
@@ -823,20 +854,38 @@
     }).join("\n");
   }
 
-  function serializeBlocks(container, ctx) {
-    var blocks = [], inlineBuf = null;
+  /* Alignment of a block element: "center", "right", "justify", or "" (the default, left) */
+  var ALIGNABLE = { P: 1, H1: 1, H2: 1, H3: 1, H4: 1, H5: 1, H6: 1, UL: 1, OL: 1, BLOCKQUOTE: 1, DIV: 1 };
+  function alignOf(el) {
+    if (el.nodeType !== 1 || !ALIGNABLE[el.nodeName] || el.hasAttribute("data-tex")) return "";
+    var a = (el.getAttribute("data-align") || (el.style && el.style.textAlign) || el.getAttribute("align") || "").toLowerCase();
+    a = a.replace(/^-webkit-/, "");
+    if (a === "end") a = "right";
+    return a === "center" || a === "right" || a === "justify" ? a : "";
+  }
+
+  // raw: return [{md, align}] items instead of grouped Markdown blocks (for wrapper divs)
+  function serializeBlocks(container, ctx, raw) {
+    var items = [], inlineBuf = null;
     function flush() {
       if (inlineBuf !== null) {
         var t = cleanInline(inlineBuf);
-        if (t.trim()) blocks.push(escapeLineStart(t));
+        if (t.trim()) items.push({ md: escapeLineStart(t), align: "" });
         inlineBuf = null;
       }
     }
     for (var c = container.firstChild; c; c = c.nextSibling) {
       if (c.nodeType === 1 && isBlock(c)) {
         flush();
+        var align = ctx.inList ? "" : alignOf(c);
+        if (c.nodeName === "DIV" && !c.hasAttribute("data-tex") && !ctx.inList) {
+          // a wrapper (aligned or not): its blocks, aligned like the wrapper unless they say otherwise
+          var inner = serializeBlocks(c, ctx, true);
+          inner.forEach(function (it) { items.push({ md: it.md, align: it.align || align }); });
+          continue;
+        }
         var b = blockNode(c, ctx);
-        if (b !== null && b !== undefined && b !== "") blocks.push(b);
+        if (b !== null && b !== undefined && b !== "") items.push({ md: b, align: align });
       } else if (c.nodeType === 3 || c.nodeType === 1) {
         if (c.nodeType === 1 && c.nodeName === "BR" && inlineBuf === null) continue;
         var s = inlineNode(c, ctx);
@@ -844,6 +893,16 @@
       }
     }
     flush();
+    if (raw) return items;
+    // consecutive blocks with the same alignment share one <div align="...">
+    var blocks = [];
+    for (var i = 0; i < items.length; i++) {
+      if (!items[i].align) { blocks.push(items[i].md); continue; }
+      var j = i, group = [];
+      while (j < items.length && items[j].align === items[i].align) group.push(items[j++].md);
+      blocks.push('<div align="' + items[i].align + '">\n\n' + group.join("\n\n") + "\n\n</div>");
+      i = j - 1;
+    }
     return blocks;
   }
 
@@ -935,7 +994,7 @@
         return;
       }
       var marker = ordered ? num++ + "." : bullet;
-      var sub = { listDepth: depth + 1 };
+      var sub = { listDepth: depth + 1, inList: true };
       var blocks = serializeBlocks(li, sub);
       (li.__nested || []).forEach(function (nl) { var b = blockNode(nl, sub); if (b) blocks.push(b); });
       delete li.__nested;

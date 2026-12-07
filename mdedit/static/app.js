@@ -127,7 +127,15 @@
     normalizeEditor();
   }
 
+  const ALIGNABLE_BLOCK = /^(P|H[1-6]|UL|OL|BLOCKQUOTE)$/;
   function normalizeEditor() {
+    // <div data-align> from the parser: give its blocks the alignment, then drop the wrapper
+    $$("div[data-align]", editor).forEach((w) => {
+      const a = w.getAttribute("data-align");
+      Array.from(w.children).forEach((c) => { if (ALIGNABLE_BLOCK.test(c.nodeName) && !c.style.textAlign && a !== "left") c.style.textAlign = a; });
+      while (w.firstChild) w.parentNode.insertBefore(w.firstChild, w);
+      w.remove();
+    });
     // stray top-level text / inline nodes -> paragraphs
     let inlineRun = null;
     Array.from(editor.childNodes).forEach((n) => {
@@ -2126,7 +2134,7 @@ ${rendered.css}`;
       ["Strikethrough", "~~deleted~~"], ["Inline code", "`code`"], ["Link", "[text](https://example.com)"],
       ["Image", "![alt text](image.png)"], ["Bulleted list", "- item"], ["Numbered list", "1. item"],
       ["Task list", "- [ ] to do\n- [x] done"], ["Block quote", "> quoted text"], ["Code block", "```python\ncode\n```"],
-      ["Horizontal line", "---"], ["Table", "| A | B |\n| - | - |\n| 1 | 2 |"], ["Line break", "end a line with \\"],
+      ["Horizontal line", "---"], ["Centered text (also right, justify)", "<div align=\"center\">\n\ntext\n\n</div>"], ["Table", "| A | B |\n| - | - |\n| 1 | 2 |"], ["Line break", "end a line with \\"],
       ["Inline equation", "$e^{i\\pi} + 1 = 0$"], ["Display equation", "$$\n\\int_0^1 x^2\\,dx = \\tfrac13\n$$"],
     ];
     const html = '<p>While typing in rich text mode, the markers for headings, lists, quotes, code blocks, horizontal lines and inline styles convert automatically.</p><table class="shortcuts">' +
@@ -2704,6 +2712,43 @@ ${rendered.css}`;
   }
 
   /* ================================================================== */
+  /* Paragraph alignment                                                 */
+  /* ================================================================== */
+  // Markdown has no alignment: blocks get style="text-align", saved as <div align="..."> (see markdown.js)
+  function blockAlign(el) {
+    const a = ((el && el.style && el.style.textAlign) || "").replace(/^-webkit-/, "");
+    return a === "center" || a === "right" || a === "justify" ? a : "left";
+  }
+  function currentAlign() {
+    if (state.mode === "source") return "";
+    const r = selRange() || savedRange;
+    if (!r) return "";
+    const cell = closestEl(r.startContainer, "td,th");
+    if (cell) return blockAlign(cell);
+    const top = topBlock(r.startContainer);
+    return top ? blockAlign(top) : "left";
+  }
+  function setAlignment(a) {
+    if (!ensureRich()) return;
+    const r = selRange() || (restoreStash(), selRange());
+    if (!r) return;
+    if (closestEl(r.startContainer, "td,th")) {
+      // in a table the alignment belongs to the column (GFM tables)
+      if (a === "justify") { toast("Table columns can be aligned left, center or right."); return; }
+      tableOps("align-" + a);
+      return;
+    }
+    beginEdit();
+    const blocks = selectedTopBlocks(r).filter((b) => ALIGNABLE_BLOCK.test(b.nodeName));
+    if (!blocks.length) { toast("Code blocks, tables, lines and display equations keep their own alignment."); return; }
+    blocks.forEach((b) => {
+      if (a === "left") { b.style.textAlign = ""; if (!b.getAttribute("style")) b.removeAttribute("style"); }
+      else b.style.textAlign = a;
+    });
+    endEdit();
+  }
+
+  /* ================================================================== */
   /* Command table                                                       */
   /* ================================================================== */
   const inTable = () => state.mode !== "source" && !!currentCellFromStash();
@@ -2766,6 +2811,10 @@ ${rendered.css}`;
     "indent": { run: () => exec("indent"), enabled: rich },
     "outdent": { run: () => exec("outdent"), enabled: rich },
     "clear": { run: clearFormatting, enabled: rich },
+    "para-left": { run: () => setAlignment("left"), enabled: rich, checked: () => currentAlign() === "left", active: () => currentAlign() === "left" },
+    "para-center": { run: () => setAlignment("center"), enabled: rich, checked: () => currentAlign() === "center", active: () => currentAlign() === "center" },
+    "para-right": { run: () => setAlignment("right"), enabled: rich, checked: () => currentAlign() === "right", active: () => currentAlign() === "right" },
+    "para-justify": { run: () => setAlignment("justify"), enabled: rich, checked: () => currentAlign() === "justify", active: () => currentAlign() === "justify" },
 
     "link": { run: linkDialog, enabled: rich, active: () => inSel("a") },
     "image": { run: () => imageDialog(), enabled: rich },
@@ -2941,6 +2990,12 @@ ${rendered.css}`;
         { id: "h4", label: "Heading 4", key: "Mod+Alt+4", radio: true },
         { id: "h5", label: "Heading 5", key: "Mod+Alt+5", radio: true },
         { id: "h6", label: "Heading 6", key: "Mod+Alt+6", radio: true },
+      ] },
+      { label: "Align", sub: [
+        { id: "para-left", label: "Left", key: "Mod+Shift+L", radio: true },
+        { id: "para-center", label: "Center", key: "Mod+Shift+E", radio: true },
+        { id: "para-right", label: "Right", key: "Mod+Shift+R", radio: true },
+        { id: "para-justify", label: "Justified", key: "Mod+Shift+J", radio: true },
       ] },
       { id: "quote", label: "Block quote", key: "Mod+Shift+B" },
       { id: "codeblock", label: "Code block", key: "Mod+Alt+C" },
@@ -3170,6 +3225,10 @@ ${rendered.css}`;
     indent: '<path d="M3 5h18M11 10h10M11 14h10M3 19h18M3 9l3 3-3 3"/>',
     outdent: '<path d="M3 5h18M11 10h10M11 14h10M3 19h18M7 9l-3 3 3 3"/>',
     clear: '<path d="M6 5h12M12 5 9 19M14 14l6 6M20 14l-6 6"/>',
+    "para-left": '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
+    "para-center": '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
+    "para-right": '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
+    "para-justify": '<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>',
     find: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
     source: '<path d="M4 5h16v14H4z"/><path d="m9 10-2 2 2 2M15 10l2 2-2 2"/>',
     split: '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M12 4v16"/>',
@@ -3181,6 +3240,7 @@ ${rendered.css}`;
     ["bold", "Bold", "B"], ["italic", "Italic", "I"], ["underline", "Underline", "U"], ["strike", "Strikethrough", "S"], ["code", "Inline code"], "|",
     ["link", "Insert link"], ["image", "Insert image"], ["table", "Insert table"], ["hr", "Horizontal line"], ["eq-inline", "Insert equation"], "|",
     ["ul", "Bulleted list"], ["ol", "Numbered list"], ["task", "Task list"], ["quote", "Block quote"], ["codeblock", "Code block"], "|",
+    ["para-left", "Align left"], ["para-center", "Center"], ["para-right", "Align right"], ["para-justify", "Justify"], "|",
     ["outdent", "Decrease indent"], ["indent", "Increase indent"], ["clear", "Clear formatting"], "|",
     ["find", "Find and replace"], ["mode-split", "Split view", null, "split"], ["toggle-source", "Markdown source", null, "source"],
   ];

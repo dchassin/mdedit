@@ -8,6 +8,8 @@
 
 - [x] TeX equations with amsmath and amssymb: popup editor with palettes and live preview, numbering, `\eqref` (see `mdedit/static/equation.js`)
 
+- [x] Paragraph alignment (left, center, right, justified) saved as `<div align>` (see `mdedit/static/app.js`)
+
 - [ ] Resolve `\eqref` to equations later in the document (now `(???)`)
 
 - [ ] Paste and drop image files (save them next to the document and insert a relative link)
