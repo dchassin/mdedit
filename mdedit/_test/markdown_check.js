@@ -35,10 +35,17 @@ const parseCases = [
   ["$x$2", "<p>$x$2</p>"],
   ["*a $x*y$ b*", '<p><em>a <span class="math" data-tex="x*y">x*y</span> b</em></p>'],
   ["$a<b$", '<p><span class="math" data-tex="a&lt;b">a&lt;b</span></p>'],
+  // paragraph alignment
+  ['<div align="center">\n\nHi\n\n</div>', '<div data-align="center" style="text-align:center"><p>Hi</p></div>'],
+  ["<div align=right>\n\n# T\n\n</div>", '<div data-align="right" style="text-align:right"><h1>T</h1></div>'],
+  ['<p align="justify">Some *text*</p>', '<div data-align="justify" style="text-align:justify"><p>Some <em>text</em></p></div>'],
+  ['<h2 align="center">Head</h2>', '<div data-align="center" style="text-align:center"><h2>Head</h2></div>'],
+  ['<div align="center">\n\nno end', '<p>&lt;div align=&quot;center&quot;&gt;</p>\n<p>no end</p>'],
+  ['<div align="middle">\n\nx\n\n</div>', '<p>&lt;div align=&quot;middle&quot;&gt;</p>\n<p>x</p>\n<p>&lt;/div&gt;</p>'],
 ];
 const parse = parseCases.map(([md, want]) => ({ md, want, got: MD.parse(md) }));
 
-let roundtrip = null, domResults = null;
+let roundtrip = null, domResults = null, alignResults = null;
 let JSDOM = null;
 try { ({ JSDOM } = require("jsdom")); } catch (e) { /* not installed */ }
 if (JSDOM) {
@@ -61,6 +68,8 @@ if (JSDOM) {
     "```math\nE = mc^2\n```\n\nInline display $$\\sum_{i=1}^n i$$ here.\n",
     "| a | b |\n| - | - |\n| $\\|x\\|$ | $x^2$ |\n\n- item with $\\alpha$\n- $$\\beta$$\n",
     "$$x$$ at start, and text with $ sign and $$ signs\n",
+    "<div align=\"center\">\n\n# Title\n\nCentered **text**.\n\n</div>\n\nNormal.\n\n<div align=\"justify\">\n\n> quote\n\n- a\n- b\n\n</div>\n",
+    "<h1 align=\"center\">Readme</h1>\n\n<p align=\"right\">right</p>\n",
   ];
   roundtrip = docs.map((md) => {
     r.innerHTML = MD.parse(md); const once = MD.serialize(r);
@@ -74,6 +83,19 @@ if (JSDOM) {
     ['<div class="math-display" data-tex="\\int_0^1 f"><svg></svg></div><p>cost $ 3 and $$</p>', ["\\int_0^1 f"]],
     ['<ul><li>item <span class="math" data-display="true" data-tex="\\sum_i i">s</span></li></ul>', ["\\sum_i i"]],
   ];
+  // editor DOM -> markdown: aligned blocks are grouped into <div align>
+  const alignCases = [
+    ['<p style="text-align: center;">a</p><h2 style="text-align:center">b</h2><p>c</p><p style="text-align:left">d</p><ul style="text-align: justify"><li>x</li></ul>',
+      '<div align="center">\n\na\n\n## b\n\n</div>\n\nc\n\nd\n\n<div align="justify">\n\n- x\n\n</div>\n'],
+    ['<ul><li style="text-align:center">in a list item: not kept</li></ul>', "- in a list item: not kept\n"],
+    ['<div data-align="right"><p>r1</p><p style="text-align:center">c</p></div>',
+      '<div align="right">\n\nr1\n\n</div>\n\n<div align="center">\n\nc\n\n</div>\n'],
+  ];
+  alignResults = alignCases.map(([html, want]) => {
+    r.innerHTML = html; const md = MD.serialize(r);
+    r.innerHTML = MD.parse(md);
+    return { html, want, md, stable: MD.serialize(r) === md };
+  });
   domResults = domCases.map(([html, want]) => {
     r.innerHTML = html; const md = MD.serialize(r);
     r.innerHTML = MD.parse(md);
@@ -81,4 +103,4 @@ if (JSDOM) {
     return { html, md, want, got, stable: MD.serialize(r) === md };
   });
 }
-process.stdout.write(JSON.stringify({ parse, roundtrip, dom: domResults }));
+process.stdout.write(JSON.stringify({ parse, roundtrip, dom: domResults, align: alignResults }));

@@ -50,6 +50,11 @@ unreleased (`version = "0.0.0"`).
 - **Commit messages** for GitHub saves are built in `app.js`
   (`buildCommitMessage`): `summary`, blank line, `description`, blank line,
   `File: <path>`.
+- **Alignment** is `style="text-align"` on top-level P/H1-6/UL/OL/BLOCKQUOTE
+  in the editor (`setAlignment` in `app.js`; left = no style). The parser
+  wraps `<div align>` (and one-line `<p|hN align>`) in
+  `<div data-align style>`, which `normalizeEditor` unwraps onto the blocks;
+  `serializeBlocks` groups equal alignments back into `<div align>`.
 - **Tab lifecycle**: pages report `hello`/`ping`/`bye`/`freeze` to
   `/api/tab`; `lifecycle.TabMonitor` asks (dialog + terminal) whether to stop
   after the last tab closes; `--on-close` selects ask/stop/keep.
